@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Live Telemetry - ESP32-C3 Ride</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
+  <style>
+    body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Roboto, sans-serif; background: #111; color: #fff; overflow: hidden; }
+    #status { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000; background: rgba(15, 15, 15, 0.92); border: 1px solid #444; padding: 8px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 500; max-width: fit-content; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+    #map { height: 60%; width: 100%; background: #1a1a1a; }
+    #hud { height: 40%; display: flex; justify-content: space-around; align-items: center; background: #161616; border-top: 2px solid #2a2a2a; padding: 0 10px; box-sizing: border-box; }
+    .panel { text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .value { font-size: 2.6rem; font-weight: 800; color: #00ffcc; letter-spacing: -1px; line-height: 1.1; }
+    .label { font-size: 0.8rem; color: #999; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 6px; }
+    #gauge-container { width: 155px; height: 110px; margin-bottom: 4px; }
+    #lean-needle {
+      transform-origin: 100px 95px;
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status">🟡 Memulakan sistem...</div>
+  <div id="map"></div>
+
+  <div id="hud">
+    <div class="panel">
+      <div class="value" id="speed-val">0.0</div>
+      <div class="label">Kelajuan (km/j)</div>
+    </div>
+
+    <div class="panel">
+      <div id="gauge-container">
+        <svg viewBox="0 0 200 115" width="100%" height="100%">
+          <path d="M 20 95 A 80 80 0 0 1 180 95" fill="none" stroke="#2c2c2c" stroke-width="12" stroke-linecap="round" />
+          <line x1="100" y1="8" x2="100" y2="22" stroke="#00ffcc" stroke-width="3" />
+          <line x1="38" y1="33" x2="48" y2="43" stroke="#666" stroke-width="2" />
+          <line x1="162" y1="33" x2="152" y2="43" stroke="#666" stroke-width="2" />
+          <text x="100" y="34" fill="#888" font-size="11" text-anchor="middle" font-weight="bold">0°</text>
+          <text x="24" y="45" fill="#666" font-size="10" text-anchor="middle">-45°</text>
+          <text x="176" y="45" fill="#666" font-size="10" text-anchor="middle">+45°</text>
+          <g id="lean-needle">
+            <polygon points="96,95 104,95 100,18" fill="#ff3366" />
+          </g>
+          <circle cx="100" cy="95" r="9" fill="#ffffff" />
+          <circle cx="100" cy="95" r="4" fill="#161616" />
+        </svg>
+      </div>
+      <div class="value" id="lean-val" style="font-size: 2rem;">0.0°</div>
+      <div class="label">Lean Angle</div>
+    </div>
+  </div>
+
+  <script>
+    // Klien WebSocket MQTT 3.1.1 terbina dalam (Tanpa pustaka luar)
+    class NativeMqttClient {
+      constructor(url, options) {
+        this.url = url;
+        this.username = options.username || '';
+        this.password = options.password || '';
+        this.clientId = options.clientId || 'HUD_' + Date.now();
+        this.keepalive = options.keepalive || 30;
+        this.ws = null;
+        this.pingTimer = null;
+        this.callbacks = {};
+      }
+
+      on(event, cb) {
+        this.callbacks[event] = cb;
+      }
+
+      emit(event, ...args) {
+        if (this.callbacks[event]) this.callbacks[event](...args);
+      }
+
+      encodeString(str) {
+        const bytes = new TextEncoder().encode(str);
+        const len = bytes.length;
+        const out = new Uint8Array(2 + len);
+        out[0] = (len >> 8) & 0xff;
+        out[1] = len & 0xff;
+        out.set(bytes, 2);
+        return out;
+      }
+
+      encodeRemainingLength(len) {
+        const bytes = [];
+        do {
+          let digit = len % 128;
+          len = Math.floor(len / 128);
+          if (len > 0) digit |= 0x80;
+          bytes.push(digit);
+        } while (len > 0);
+        return new Uint8Array(bytes);
+      }
+
+      buildPacket(headerByte, payloadParts) {
+        let totalLen = 0;
+        for (const p of payloadParts) totalLen += p.length;
+        const remLen = this.encodeRemainingLength(totalLen);
+        const packet = new Uint8Array(1 + remLen.length + totalLen);
+        packet[0] = headerByte;
+        packet.set(remLen, 1);
+        let offset = 1 + remLen.length;
+        for (const p of payloadParts) {
+          packet.set(p, offset);
+          offset += p.length;
+        }
+        return packet;
+      }
+
+      connect() {
+        try {
+          this.ws = new WebSocket(this.url, ['mqtt']);
+          this.ws.binaryType = 'arraybuffer';
+        } catch (e) {
+          this.emit('error', e);
+          return;
+        }
+
+        this.ws.onopen = () => {
+          const protoName = this.encodeString('MQTT');
+          const protoLevel = new Uint8Array([0x04]); // MQTT 3.1.1
+          let connectFlags = 0x02; // Clean session
+          if (this.username) connectFlags |= 0x80;
+          if (this.password) connectFlags |= 0x40;
+          const flagsByte = new Uint8Array([connectFlags]);
+          const keepAliveBytes = new Uint8Array([(this.keepalive >> 8) & 0xff, this.keepalive & 0xff]);
+
+          const parts = [protoName, protoLevel, flagsByte, keepAliveBytes, this.encodeString(this.clientId)];
+          if (this.username) parts.push(this.encodeString(this.username));
+          if (this.password) parts.push(this.encodeString(this.password));
+
+          this.ws.send(this.buildPacket(0x10, parts));
+        };
+
+        this.ws.onmessage = (evt) => {
+          const data = new Uint8Array(evt.data);
+          let pos = 0;
+          while (pos < data.length) {
+            const packetType = data[pos] & 0xf0;
+            let multiplier = 1;
+            let remLen = 0;
+            let lenBytes = 0;
+            let digit;
+            do {
+              lenBytes++;
+              digit = data[pos + lenBytes];
+              remLen += (digit & 127) * multiplier;
+              multiplier *= 128;
+            } while ((digit & 128) !== 0);
+
+            const payloadStart = pos + 1 + lenBytes;
+            const payloadEnd = payloadStart + remLen;
+
+            if (packetType === 0x20) { // CONNACK
+              const returnCode = data[payloadStart + 1];
+              if (returnCode === 0) {
+                this.startPing();
+                this.emit('connect');
+              } else {
+                this.emit('error', new Error('CONNACK ditolak (Kod: ' + returnCode + ')'));
+              }
+            } else if (packetType === 0x30) { // PUBLISH
+              const qos = (data[pos] & 0x06) >> 1;
+              const topicLen = (data[payloadStart] << 8) | data[payloadStart + 1];
+              const topicBytes = data.slice(payloadStart + 2, payloadStart + 2 + topicLen);
+              const topic = new TextDecoder().decode(topicBytes);
+              let msgStart = payloadStart + 2 + topicLen;
+              if (qos > 0) msgStart += 2;
+              const msgBytes = data.slice(msgStart, payloadEnd);
+              const msgStr = new TextDecoder().decode(msgBytes);
+              this.emit('message', topic, msgStr);
+            }
+            pos = payloadEnd;
+          }
+        };
+
+        this.ws.onerror = () => {
+          this.emit('error', new Error('Ralat rangkaian WebSocket'));
+        };
+
+        this.ws.onclose = () => {
+          this.stopPing();
+          this.emit('close');
+        };
+      }
+
+      subscribe(topic) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        const packetId = new Uint8Array([0x00, 0x01]);
+        const topicBytes = this.encodeString(topic);
+        const qosByte = new Uint8Array([0x00]);
+        this.ws.send(this.buildPacket(0x82, [packetId, topicBytes, qosByte]));
+      }
+
+      startPing() {
+        this.stopPing();
+        this.pingTimer = setInterval(() => {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(new Uint8Array([0xc0, 0x00]));
+          }
+        }, (this.keepalive * 1000) / 2);
+      }
+
+      stopPing() {
+        if (this.pingTimer) clearInterval(this.pingTimer);
+      }
+    }
+
+    window.onload = function() {
+      const statusEl = document.getElementById('status');
+
+      // 1. Mulakan Peta
+      let map, marker, pathPolyline;
+      let routeCoords = [];
+      const startPos = [3.1390, 101.6869];
+
+      if (typeof L !== 'undefined') {
+        map = L.map('map', { zoomControl: false }).setView(startPos, 16);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          maxZoom: 19
+        }).addTo(map);
+
+        marker = L.circleMarker(startPos, {
+          radius: 8, fillColor: "#00ffcc", color: "#ffffff", weight: 2, fillOpacity: 1
+        }).addTo(map);
+
+        pathPolyline = L.polyline(routeCoords, { color: '#00ffcc', weight: 4 }).addTo(map);
+      }
+
+      // 2. Tetapan EMQX Cloud Anda
+      const EMQX_BROKER = 'wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+      const MQTT_TOPIC  = 'telemetry_ride';
+
+      function startConnection() {
+        statusEl.innerText = '🟡 Menghubungi EMQX Cloud...';
+        statusEl.style.borderColor = '#444';
+
+        const client = new NativeMqttClient(EMQX_BROKER, {
+          username: 'esp32c3_ride',
+          password: '010985',
+          clientId: 'HUD_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+          keepalive: 30
+        });
+
+        client.on('connect', () => {
+          statusEl.innerText = '🟢 Bersambung (EMQX Live)';
+          statusEl.style.borderColor = '#00ffcc';
+          client.subscribe(MQTT_TOPIC);
+        });
+
+        client.on('error', (err) => {
+          statusEl.innerText = '🔴 ' + err.message;
+          statusEl.style.borderColor = '#ff3366';
+        });
+
+        client.on('close', () => {
+          statusEl.innerText = '🟠 Terputus... menyambung semula';
+          statusEl.style.borderColor = '#ffaa00';
+          setTimeout(startConnection, 3000);
+        });
+
+        client.on('message', (topic, rawText) => {
+          try {
+            const data = JSON.parse(rawText.trim());
+            statusEl.innerText = '🟢 Bersambung (EMQX Live)';
+            statusEl.style.borderColor = '#00ffcc';
+
+            if (data.spd !== undefined) {
+              document.getElementById('speed-val').innerText = parseFloat(data.spd).toFixed(1);
+            }
+
+            if (data.lean !== undefined) {
+              const lean = parseFloat(data.lean);
+              document.getElementById('lean-val').innerText = lean.toFixed(1) + '°';
+              const clampedLean = Math.max(-65, Math.min(65, lean));
+              document.getElementById('lean-needle').style.transform = `rotate(${clampedLean}deg)`;
+            }
+
+            if (data.lat !== undefined && data.lng !== undefined && map) {
+              const newPos = [parseFloat(data.lat), parseFloat(data.lng)];
+              marker.setLatLng(newPos);
+              map.panTo(newPos);
+              routeCoords.push(newPos);
+              pathPolyline.setLatLngs(routeCoords);
+            }
+          } catch (e) {
+            statusEl.innerText = '⚠️ Bukan JSON sah: ' + rawText;
+            statusEl.style.borderColor = '#ffaa00';
+          }
+        });
+
+        client.connect();
+      }
+
+      startConnection();
+    };
+  </script>
+</body>
+</html>
