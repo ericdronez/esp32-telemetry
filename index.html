@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MotoGP Pro Telemetry Dashboard (EMQX Cloud)</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #141923;
+      --border: #232b3a;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --green: #00e676;
+      --yellow: #ffea00;
+      --red: #ff1744;
+      --accent: #00b0ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+    h1 { font-size: 1.35rem; letter-spacing: 0.5px; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #1f2937; color: var(--muted); }
+    .badge.connected { background: rgba(0, 230, 118, 0.15); color: var(--green); }
+    .badge.sim { background: rgba(0, 176, 255, 0.15); color: var(--accent); }
+
+    .config-bar { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .config-bar input { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; }
+    .btn { background: var(--accent); color: #000; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 0.85rem; }
+    .btn.secondary { background: #232b3a; color: var(--text); }
+    .btn.danger { background: rgba(255, 23, 68, 0.2); color: var(--red); border: 1px solid var(--red); }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn { background: var(--card); color: var(--muted); border: 1px solid var(--border); padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card-title { font-size: 0.85rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.8px; margin-bottom: 12px; }
+
+    .lean-display { text-align: center; }
+    .lean-value { font-size: 4rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .lean-dir { font-size: 1rem; font-weight: 700; margin-top: 4px; color: var(--muted); }
+    canvas { width: 100%; height: 220px; display: block; }
+
+    .stats-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+    .stat-box .label { font-size: 0.75rem; color: var(--muted); }
+    .stat-box .val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .file-upload { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>MOTOGP PRO TELEMETRY</h1>
+      <small style="color: var(--muted);">XIAO ESP32C3 • EMQX Cloud WSS • CSV Post-Ride Analysis</small>
+    </div>
+    <div>
+      <span id="connStatus" class="badge">TERPUTUS</span>
+    </div>
+  </header>
+
+  <!-- Tetapan EMQX Cloud (Selaras dengan konfigurasi anda) -->
+  <div class="config-bar">
+    <input type="text" id="mqttHost" value="emqxsl.com" placeholder="Broker Host" />
+    <input type="number" id="mqttPort" value="8084" placeholder="WSS Port (8084)" />
+    <input type="text" id="mqttUser" value="user" placeholder="Username" />
+    <input type="password" id="mqttPass" value="user" placeholder="Password" />
+    <input type="text" id="mqttTopic" value="telemetry_ride" placeholder="Topic" />
+    <button class="btn" onclick="connectMQTT()">Sambung EMQX</button>
+    <button class="btn secondary" id="simBtn" onclick="toggleSim()">Mod Simulasi</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('visual', this)">Visual Analysis (Live)</button>
+    <button class="tab-btn" onclick="switchTab('pro', this)">Profesional Analysis (CSV & G-Force)</button>
+  </div>
+
+  <!-- TAB 1: VISUAL ANALYSIS -->
+  <div id="tab-visual" class="tab-content active">
+    <div class="grid-2">
+      <div class="card lean-display">
+        <div class="card-title">Sudut Condong (Lean Angle Horizon)</div>
+        <canvas id="horizonCanvas" width="400" height="220"></canvas>
+        <div id="leanText" class="lean-value" style="color: var(--green);">0.0°</div>
+        <div id="leanDir" class="lean-dir">TEGAK (UPRIGHT)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Metrik Puncak & Daya-G</div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="label">MAX LEFT LEAN</div>
+            <div class="val" id="maxLeftVal" style="color: var(--accent);">0.0°</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">MAX RIGHT LEAN</div>
+            <div class="val" id="maxRightVal" style="color: var(--accent);">0.0°</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">LATERAL G-FORCE</div>
+            <div class="val" id="latGVal">0.00 G</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">LONGITUDINAL G</div>
+            <div class="val" id="lonGVal">0.00 G</div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn" onclick="sendCmd('TARE')">Tare / Zero</button>
+          <button class="btn secondary" onclick="sendCmd('CALIBRATE')">Kalibrasi Sensor</button>
+          <button class="btn danger" onclick="sendCmd('RESET_MAX')">Reset Max</button>
+        </div>
+        <p style="font-size: 0.78rem; color: var(--muted); margin-top: 10px;">
+          Zon Warna MotoGP: <span style="color: var(--green);">Hijau (&lt;35°)</span> •
+          <span style="color: var(--yellow);">Kuning (35°–48°)</span> •
+          <span style="color: var(--red);">Merah (&gt;48°)</span>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: PROFESIONAL ANALYSIS -->
+  <div id="tab-pro" class="tab-content">
+    <div class="card" style="margin-bottom: 16px;">
+      <div class="card-title">Analisis Fail Log Kad SD (.CSV)</div>
+      <div class="file-upload">
+        <input type="file" id="csvFile" accept=".csv" onchange="handleCSV(event)" />
+        <span id="csvSummary" style="font-size: 0.85rem; color: var(--muted);">Muat naik fail ride_X.csv dari kad SD untuk graf penuh.</span>
+      </div>
+      <canvas id="chartCanvas" width="900" height="250"></canvas>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Ringkasan Sesi Tunggangan</div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="label">PUNCAK KIRI (CSV)</div>
+            <div class="val" id="csvMaxL">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">PUNCAK KANAN (CSV)</div>
+            <div class="val" id="csvMaxR">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">MAX LATERAL G</div>
+            <div class="val" id="csvMaxG">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">JUMLAH SAMPEL</div>
+            <div class="val" id="csvCount">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">G-G Friction Circle (Live / CSV)</div>
+        <canvas id="ggCanvas" width="350" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Klien MQTT WebSocket Kendiri (MQTT 3.1.1 over WSS) -->
+<script>
+let ws = null;
+let simInterval = null;
+let simPhase = 0;
+let liveState = { lean: 0, pitch: 0, latG: 0, lonG: 0, maxLeft: 0, maxRight: 0 };
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function getZoneColor(angle) {
+  const absA = Math.abs(angle);
+  if (absA > 48) return '#ff1744';
+  if (absA >= 35) return '#ffea00';
+  return '#00e676';
+}
+
+function updateUI(data) {
+  liveState = { ...liveState, ...data };
+  const lean = Number(liveState.lean) || 0;
+  const color = getZoneColor(lean);
+
+  const leanEl = document.getElementById('leanText');
+  leanEl.textContent = Math.abs(lean).toFixed(1) + '°';
+  leanEl.style.color = color;
+
+  const dirEl = document.getElementById('leanDir');
+  if (lean < -1.5) dirEl.textContent = 'CONDONG KIRI (LEFT)';
+  else if (lean > 1.5) dirEl.textContent = 'CONDONG KANAN (RIGHT)';
+  else dirEl.textContent = 'TEGAK (UPRIGHT)';
+
+  document.getElementById('maxLeftVal').textContent = Math.abs(Number(liveState.maxLeft) || 0).toFixed(1) + '°';
+  document.getElementById('maxRightVal').textContent = Math.abs(Number(liveState.maxRight) || 0).toFixed(1) + '°';
+  document.getElementById('latGVal').textContent = (Number(liveState.latG) || 0).toFixed(2) + ' G';
+  document.getElementById('lonGVal').textContent = (Number(liveState.lonG) || 0).toFixed(2) + ' G';
+
+  drawHorizon(lean, color);
+  drawGG(Number(liveState.latG) || 0, Number(liveState.lonG) || 0);
+}
+
+function drawHorizon(leanDeg, color) {
+  const canvas = document.getElementById('horizonCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const cx = w / 2, cy = h * 0.72, r = 130;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Arka latar sudut
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#232b3a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, 2 * Math.PI);
+  ctx.stroke();
+
+  // Arka aktif
+  const rad = (leanDeg * Math.PI) / 180;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  if (leanDeg >= 0) ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + rad);
+  else ctx.arc(cx, cy, r, -Math.PI / 2 + rad, -Math.PI / 2);
+  ctx.stroke();
+
+  // Garisan horizon motosikal
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rad);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-95, 0);
+  ctx.lineTo(95, 0);
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGG(latG, lonG) {
+  const canvas = document.getElementById('ggCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const cx = w / 2, cy = h / 2, scale = 55;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#232b3a';
+  ctx.lineWidth = 1;
+  [0.5, 1.0, 1.5].forEach(g => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, g * scale, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 90, cy); ctx.lineTo(cx + 90, cy);
+  ctx.moveTo(cx, cy - 90); ctx.lineTo(cx, cy + 90);
+  ctx.stroke();
+
+  const px = cx + Math.max(-1.5, Math.min(1.5, latG)) * scale;
+  const py = cy - Math.max(-1.5, Math.min(1.5, lonG)) * scale;
+  ctx.fillStyle = '#00e676';
+  ctx.beginPath();
+  ctx.arc(px, py, 6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ==========================================
+// MINIMAL MQTT 3.1.1 OVER WEBSOCKET CLIENT
+// ==========================================
+function encodeStr(str) {
+  const enc = new TextEncoder().encode(str);
+  return [enc.length >> 8, enc.length & 0xff, ...enc];
+}
+
+function encodeRemainingLength(len) {
+  const bytes = [];
+  do {
+    let digit = len % 128;
+    len = Math.floor(len / 128);
+    if (len > 0) digit |= 0x80;
+    bytes.push(digit);
+  } while (len > 0);
+  return bytes;
+}
+
+function buildConnectPacket(clientId, user, pass) {
+  let flags = 0x02; // Clean session
+  let payload = [...encodeStr(clientId)];
+  if (user) { flags |= 0x80; payload.push(...encodeStr(user)); }
+  if (pass) { flags |= 0x40; payload.push(...encodeStr(pass)); }
+  const varHeader = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, flags, 0x00, 0x3c];
+  const body = [...varHeader, ...payload];
+  return new Uint8Array([0x10, ...encodeRemainingLength(body.length), ...body]);
+}
+
+function buildSubscribePacket(topic) {
+  const body = [0x00, 0x01, ...encodeStr(topic), 0x00];
+  return new Uint8Array([0x82, ...encodeRemainingLength(body.length), ...body]);
+}
+
+function buildPublishPacket(topic, message) {
+  const msgBytes = new TextEncoder().encode(message);
+  const body = [...encodeStr(topic), ...msgBytes];
+  return new Uint8Array([0x30, ...encodeRemainingLength(body.length), ...body]);
+}
+
+function connectMQTT() {
+  if (simInterval) toggleSim();
+  if (ws) ws.close();
+
+  const host = document.getElementById('mqttHost').value.trim();
+  const port = document.getElementById('mqttPort').value.trim();
+  const user = document.getElementById('mqttUser').value.trim();
+  const pass = document.getElementById('mqttPass').value.trim();
+  const topic = document.getElementById('mqttTopic').value.trim();
+
+  const statusEl = document.getElementById('connStatus');
+  statusEl.textContent = 'MENYAMBUNG...';
+  statusEl.className = 'badge';
+
+  const url = `wss://${host}:${port}/mqtt`;
+  ws = new WebSocket(url, 'mqtt');
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    const cid = 'WebDash-' + Math.random().toString(16).slice(2, 8);
+    ws.send(buildConnectPacket(cid, user, pass));
+  };
+
+  ws.onmessage = (evt) => {
+    const buf = new Uint8Array(evt.data);
+    const packetType = buf[0] >> 4;
+    if (packetType === 2) { // CONNACK
+      if (buf[3] === 0) {
+        statusEl.textContent = 'BERSAMBUNG (EMQX WSS)';
+        statusEl.className = 'badge connected';
+        ws.send(buildSubscribePacket(topic));
+      } else {
+        statusEl.textContent = 'AUTH GAGAL (Kod ' + buf[3] + ')';
+      }
+    } else if (packetType === 3) { // PUBLISH
+      let idx = 1;
+      let mult = 1, remLen = 0, digit;
+      do {
+        digit = buf[idx++];
+        remLen += (digit & 127) * mult;
+        mult *= 128;
+      } while ((digit & 128) !== 0);
+
+      const topicLen = (buf[idx] << 8) | buf[idx + 1];
+      idx += 2 + topicLen;
+      const payloadText = new TextDecoder().decode(buf.slice(idx));
+      try {
+        const json = JSON.parse(payloadText);
+        updateUI(json);
+      } catch (e) {}
+    }
+  };
+
+  ws.onerror = () => {
+    statusEl.textContent = 'RALAT SAMBUNGAN WSS';
+    statusEl.className = 'badge';
+  };
+
+  ws.onclose = () => {
+    if (statusEl.textContent.includes('BERSAMBUNG')) {
+      statusEl.textContent = 'TERPUTUS';
+      statusEl.className = 'badge';
+    }
+  };
+}
+
+function sendCmd(cmd) {
+  const topic = document.getElementById('mqttTopic').value.trim() + '/cmd';
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(buildPublishPacket(topic, cmd));
+  } else if (simInterval) {
+    if (cmd === 'RESET_MAX') {
+      liveState.maxLeft = 0;
+      liveState.maxRight = 0;
+    }
+  } else {
+    alert('Sila sambung ke EMQX Cloud atau aktifkan Mod Simulasi dahulu.');
+  }
+}
+
+function toggleSim() {
+  const btn = document.getElementById('simBtn');
+  const statusEl = document.getElementById('connStatus');
+  if (simInterval) {
+    clearInterval(simInterval);
+    simInterval = null;
+    btn.textContent = 'Mod Simulasi';
+    statusEl.textContent = 'TERPUTUS';
+    statusEl.className = 'badge';
+  } else {
+    if (ws) ws.close();
+    btn.textContent = 'Henti Simulasi';
+    statusEl.textContent = 'MOD SIMULASI AKTIF';
+    statusEl.className = 'badge sim';
+    simInterval = setInterval(() => {
+      simPhase += 0.08;
+      const lean = Math.sin(simPhase) * 52;
+      const latG = Math.tan((lean * Math.PI) / 180);
+      const lonG = Math.cos(simPhase * 2) * 0.45;
+      if (lean < liveState.maxLeft) liveState.maxLeft = lean;
+      if (lean > liveState.maxRight) liveState.maxRight = lean;
+      updateUI({ lean, latG, lonG, maxLeft: liveState.maxLeft, maxRight: liveState.maxRight });
+    }, 50);
+  }
+}
+
+// ==========================================
+// CSV POST-RIDE ANALYSIS
+// ==========================================
+function handleCSV(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const lines = e.target.result.trim().split(/\r?\n/);
+    const leans = [];
+    let maxL = 0, maxR = 0, maxG = 0;
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',');
+      if (cols.length >= 4) {
+        const lean = parseFloat(cols[1]);
+        const latG = Math.abs(parseFloat(cols[3]));
+        if (!isNaN(lean)) {
+          leans.push(lean);
+          if (lean < maxL) maxL = lean;
+          if (lean > maxR) maxR = lean;
+        }
+        if (!isNaN(latG) && latG > maxG) maxG = latG;
+      }
+    }
+
+    document.getElementById('csvMaxL').textContent = Math.abs(maxL).toFixed(1) + '°';
+    document.getElementById('csvMaxR').textContent = Math.abs(maxR).toFixed(1) + '°';
+    document.getElementById('csvMaxG').textContent = maxG.toFixed(2) + ' G';
+    document.getElementById('csvCount').textContent = leans.length;
+    document.getElementById('csvSummary').textContent = `Fail dimuatkan: ${file.name} (${leans.length} titik data)`;
+
+    drawCSVChart(leans);
+  };
+  reader.readAsText(file);
+}
+
+function drawCSVChart(leans) {
+  const canvas = document.getElementById('chartCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Garisan tengah 0 darjah
+  ctx.strokeStyle = '#232b3a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+
+  if (leans.length < 2) return;
+  ctx.strokeStyle = '#00b0ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+
+  leans.forEach((val, i) => {
+    const x = (i / (leans.length - 1)) * w;
+    const y = h / 2 - (val / 65) * (h / 2 - 10);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+drawHorizon(0, '#00e676');
+drawGG(0, 0);
+</script>
+</body>
+</html>
