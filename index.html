@@ -4,23 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Live Telemetry - ESP32-C3 Ride</title>
-  
-  <!-- Pustaka Paho MQTT melalui JSDelivr (Lebih laju & stabil di Asia) -->
-  <script src="https://jsdelivr.net"></script>
-  <script>
-    if (typeof Paho === 'undefined') {
-      document.write('<script src="https://unpkg.com"><\/script>');
-    }
-  </script>
-
-  <!-- Pustaka Peta Leaflet -->
-  <link rel="stylesheet" href="https://jsdelivr.net" />
-  <script src="https://jsdelivr.net"></script>
-
+  <script src="./paho-mqtt-min.js"></script>
   <style>
     body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Roboto, sans-serif; background: #111; color: #fff; overflow: hidden; }
     #status { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000; background: rgba(15, 15, 15, 0.92); border: 1px solid #444; padding: 10px 14px; border-radius: 12px; font-size: 0.85rem; font-weight: 500; max-width: fit-content; }
-    #map { height: 64%; width: 100%; background: #1a1a1a; }
+    #map-container { height: 64%; width: 100%; background: #181a1f; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; border-bottom: 1px solid #2a2a2a; }
+    #gps-box { text-align: center; padding: 20px; background: rgba(0, 255, 204, 0.05); border: 1px solid #2b3a38; border-radius: 16px; }
+    #coords-val { font-size: 1.35rem; font-weight: 700; color: #00ffcc; font-family: monospace; margin: 8px 0; }
+    #map-link { display: inline-block; margin-top: 10px; padding: 8px 16px; background: #00ffcc; color: #000; text-decoration: none; font-weight: bold; border-radius: 8px; font-size: 0.85rem; }
     #hud { height: 36%; display: flex; justify-content: space-around; align-items: center; background: #161616; border-top: 2px solid #2a2a2a; padding: 0 10px; }
     .panel { text-align: center; flex: 1; }
     .value { font-size: 2.7rem; font-weight: 800; color: #00ffcc; letter-spacing: -1px; }
@@ -33,7 +24,14 @@
 <body>
 
   <div id="status">🟡 Memulakan sistem...</div>
-  <div id="map"></div>
+
+  <div id="map-container">
+    <div id="gps-box">
+      <div class="label">Koordinat GPS Langsung</div>
+      <div id="coords-val">3.139000, 101.686900</div>
+      <a id="map-link" href="https://maps.google.com/?q=3.1390,101.6869" target="_blank">Buka Lokasi di Google Maps</a>
+    </div>
+  </div>
 
   <div id="hud">
     <div class="panel">
@@ -56,30 +54,11 @@
       const statusEl = document.getElementById('status');
 
       if (typeof Paho === 'undefined') {
-        statusEl.innerText = '🔴 Gagal memuat turun pustaka MQTT. Semak AdBlocker / DNS anda.';
+        statusEl.innerText = '🔴 Fail paho-mqtt-min.js tidak dijumpai dalam folder yang sama!';
         return;
       }
 
-      // 1. Mulakan Peta
-      let map, marker, pathPolyline;
-      let routeCoords = [];
-      const startPos = [3.1390, 101.6869];
-
-      if (typeof L !== 'undefined') {
-        map = L.map('map', { zoomControl: false }).setView(startPos, 16);
-        L.tileLayer('https://{s}about:sanitized{z}/{x}/{y}{r}.png', {
-          maxZoom: 19
-        }).addTo(map);
-
-        marker = L.circleMarker(startPos, {
-          radius: 8, fillColor: "#00ffcc", color: "#ffffff", weight: 2, fillOpacity: 1
-        }).addTo(map);
-
-        pathPolyline = L.polyline(routeCoords, { color: '#00ffcc', weight: 4 }).addTo(map);
-      }
-
-      // 2. Tetapan EMQX Cloud Anda
-      const EMQX_HOST  = 'https://emqxsl.com';
+      const EMQX_HOST  = 'h38fd106.ala.asia-southeast1.emqxsl.com';
       const EMQX_PORT  = 8084;
       const EMQX_USER  = 'esp32c3_ride';
       const EMQX_PASS  = '010985';
@@ -88,9 +67,7 @@
 
       statusEl.innerText = '🟡 Menghubungi EMQX Cloud...';
 
-      // Sokong kedua-dua struktur Paho (Paho.Client atau Paho.MQTT.Client)
-      const ClientConstructor = Paho.Client || (Paho.MQTT && Paho.MQTT.Client);
-      const client = new ClientConstructor(EMQX_HOST, EMQX_PORT, "/mqtt", CLIENT_ID);
+      const client = new Paho.Client(EMQX_HOST, EMQX_PORT, "/mqtt", CLIENT_ID);
 
       client.onConnectionLost = function (responseObject) {
         statusEl.innerText = '🟠 Terputus: ' + responseObject.errorMessage;
@@ -101,18 +78,19 @@
       client.onMessageArrived = function (message) {
         try {
           const data = JSON.parse(message.payloadString);
-          if (data.spd !== undefined) document.getElementById('speed-val').innerText = parseFloat(data.spd).toFixed(1);
+          if (data.spd !== undefined) {
+            document.getElementById('speed-val').innerText = parseFloat(data.spd).toFixed(1);
+          }
           if (data.lean !== undefined) {
             const lean = parseFloat(data.lean);
             document.getElementById('lean-val').innerText = lean.toFixed(1) + '°';
             document.getElementById('horizon-bar').style.transform = `rotate(${lean}deg)`;
           }
-          if (data.lat !== undefined && data.lng !== undefined && map) {
-            const newPos = [parseFloat(data.lat), parseFloat(data.lng)];
-            marker.setLatLng(newPos);
-            map.panTo(newPos);
-            routeCoords.push(newPos);
-            pathPolyline.setLatLngs(routeCoords);
+          if (data.lat !== undefined && data.lng !== undefined) {
+            const lat = parseFloat(data.lat).toFixed(6);
+            const lng = parseFloat(data.lng).toFixed(6);
+            document.getElementById('coords-val').innerText = `${lat}, ${lng}`;
+            document.getElementById('map-link').href = `https://maps.google.com/?q=${lat},${lng}`;
           }
         } catch (e) {
           statusEl.innerText = '⚠️ Data masuk bukan format JSON sah';
