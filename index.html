@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Telemetry - ESP32-C3 Ride</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #233044;
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --accent: #00e5ff;
+      --red: #ff3b5c;
+      --green: #00e676;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;
+    }
+    .tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+    .status-pill {
+      padding: 5px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600;
+      background: #1e293b; border: 1px solid var(--border);
+    }
+    main { flex: 1; display: flex; position: relative; overflow: hidden; }
+    .view { display: none; width: 100%; height: 100%; }
+    .view.active { display: flex; }
+
+    /* TAB 1: VISUAL ANALYSIS */
+    #tab1 { flex-direction: column; }
+    .visual-top {
+      display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center;
+      padding: 12px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .gauge-box { text-align: center; }
+    .big-num { font-size: 2.2rem; font-weight: 800; color: var(--accent); }
+    .sub-lbl { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+    .ctrl-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    button.act {
+      background: #1e293b; color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+    }
+    button.act:hover { border-color: var(--accent); }
+    .map-canvas-wrap { flex: 1; width: 100%; position: relative; background: #090d14; }
+    canvas.map-cv { width: 100%; height: 100%; display: block; }
+    .coord-badge {
+      position: absolute; bottom: 12px; left: 12px; background: rgba(19,26,38,0.9);
+      border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; color: var(--accent);
+    }
+
+    /* TAB 2: PROFESIONAL ANALYSIS */
+    #tab2 { flex-direction: row; }
+    .side-panel {
+      width: 280px; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+    }
+    .card { background: #0f1520; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .card h3 { font-size: 0.8rem; color: var(--accent); margin-bottom: 6px; letter-spacing: 0.5px; }
+    .stat-row { display: flex; justify-content: space-between; font-size: 0.85rem; margin: 4px 0; }
+    .lap-list { max-height: 120px; overflow-y: auto; font-size: 0.82rem; color: var(--muted); }
+    .pro-main { flex: 1; display: flex; flex-direction: column; }
+    .charts-row {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      padding: 10px; background: var(--panel); border-bottom: 1px solid var(--border); height: 150px;
+    }
+    .chart-box { background: #0f1520; border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; }
+    .chart-hdr { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+    .chart-hdr span:last-child { color: var(--text); font-weight: 700; }
+    canvas.spark { width: 100%; flex: 1; }
+
+    /* MODAL TETAPAN EMQX */
+    .cfg-bar {
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+      background: #0f1520; padding: 6px 18px; border-bottom: 1px solid var(--border); font-size: 0.8rem;
+    }
+    .cfg-bar input {
+      background: #131a26; border: 1px solid var(--border); color: var(--text);
+      padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; width: 140px;
+    }
+
+    @media (max-width: 850px) {
+      #tab2 { flex-direction: column; overflow-y: auto; }
+      .side-panel { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .charts-row { grid-template-columns: repeat(2, 1fr); height: 240px; }
+      .map-canvas-wrap { min-height: 300px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab1', this)">Visual Analysis</button>
+      <button class="tab-btn" onclick="switchTab('tab2', this)">Profesional Analysis</button>
+    </div>
+    <div id="connStatus" class="status-pill">🟡 Menyambung...</div>
+  </header>
+
+  <div class="cfg-bar">
+    <span>EMQX User:</span>
+    <input id="inUser" type="text" placeholder="Username EMQX" />
+    <span>Pass:</span>
+    <input id="inPass" type="password" placeholder="Password EMQX" />
+    <span>Topic:</span>
+    <input id="inTopic" type="text" value="telemetry_ride" style="width:120px;" />
+    <button class="act" style="padding:4px 10px;" onclick="saveAndConnect()">Simpan & Sambung</button>
+  </div>
+
+  <main>
+    <!-- TAB 1: VISUAL ANALYSIS -->
+    <section id="tab1" class="view active">
+      <div class="visual-top">
+        <div class="gauge-box">
+          <div id="spdVal1" class="big-num">0.0</div>
+          <div class="sub-lbl">Kelajuan (km/j)</div>
+        </div>
+
+        <div class="gauge-box">
+          <svg width="240" height="135" viewBox="0 0 300 165">
+            <path d="M 30 145 A 120 120 0 0 1 270 145" fill="none" stroke="#233044" stroke-width="16" stroke-linecap="round"/>
+            <line x1="150" y1="15" x2="150" y2="35" stroke="#00e5ff" stroke-width="3"/>
+            <text x="150" y="12" fill="#8b9bb4" font-size="12" text-anchor="middle">0°</text>
+            <text x="20" y="155" fill="#8b9bb4" font-size="12">-45°</text>
+            <text x="280" y="155" fill="#8b9bb4" font-size="12" text-anchor="end">+45°</text>
+            <g id="needleGroup" transform="rotate(0 150 145)">
+              <polygon points="146,145 150,35 154,145" fill="#ff3b5c"/>
+              <circle cx="150" cy="145" r="10" fill="#ff3b5c"/>
+              <circle cx="150" cy="145" r="4" fill="#0b0f17"/>
+            </g>
+          </svg>
+          <div id="leanVal1" class="big-num" style="color:var(--red); margin-top:-12px;">0.0°</div>
+          <div class="sub-lbl">Lean Angle</div>
+        </div>
+
+        <div class="gauge-box">
+          <div class="stat-row"><span>Lap Time:</span>&nbsp;<strong id="lapTimer1">00:00.0</strong></div>
+          <div class="stat-row"><span>Max Left:</span>&nbsp;<strong id="maxL1" style="color:var(--accent)">0.0°</strong></div>
+          <div class="stat-row"><span>Max Right:</span>&nbsp;<strong id="maxR1" style="color:var(--red)">0.0°</strong></div>
+          <div class="ctrl-bar" style="margin-top:8px;">
+            <button class="act" onclick="toggleLap()">▶ Mula Lap</button>
+            <button class="act" onclick="resetLap()">↺ Reset Lap</button>
+            <button class="act" onclick="resetAll()">🗑 Reset Laluan</button>
+          </div>
+        </div>
+      </div>
+      <div class="map-canvas-wrap">
+        <canvas id="mapCanvas1" class="map-cv"></canvas>
+        <div id="coordBadge1" class="coord-badge">GPS: 3.157900, 101.711600 | Titik: 0</div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROFESIONAL ANALYSIS -->
+    <section id="tab2" class="view">
+      <aside class="side-panel">
+        <div class="card">
+          <h3>SESSION DATA — REALTIME MAP</h3>
+          <div class="stat-row"><span>Device:</span><strong>XIAO ESP32-C3</strong></div>
+          <div class="stat-row"><span>Current Lap:</span><strong id="curLap2">Lap 1</strong></div>
+          <div class="stat-row"><span>Live Timer:</span><strong id="lapTimer2">00:00.0</strong></div>
+          <div class="stat-row"><span>Max Left Lean:</span><strong id="maxL2" style="color:var(--accent)">0.0°</strong></div>
+          <div class="stat-row"><span>Max Right Lean:</span><strong id="maxR2" style="color:var(--red)">0.0°</strong></div>
+          <div class="stat-row"><span>Top Speed:</span><strong id="topSpd2">0.0 km/h</strong></div>
+        </div>
+        <div class="card">
+          <h3>LAP TIMES</h3>
+          <div id="lapList" class="lap-list">L1 (Live): 00:00.0</div>
+        </div>
+        <div class="ctrl-bar">
+          <button class="act" onclick="toggleLap()">▶ Mula / Jeda</button>
+          <button class="act" onclick="recordLap()">🏁 Catat Lap</button>
+          <button class="act" onclick="resetLap()">↺ Reset Lap</button>
+          <button class="act" onclick="resetAll()">🗑 Reset Semua</button>
+        </div>
+      </aside>
+
+      <div class="pro-main">
+        <div class="charts-row">
+          <div class="chart-box"><div class="chart-hdr"><span>SPEED</span><span id="cSpd">0.0</span></div><canvas id="cvSpd" class="spark"></canvas></div>
+          <div class="chart-box"><div class="chart-hdr"><span>LEAN (°)</span><span id="cLean">0.0°</span></div><canvas id="cvLean" class="spark"></canvas></div>
+          <div class="chart-box"><div class="chart-hdr"><span>DECEL (%)</span><span id="cBrk">0%</span></div><canvas id="cvBrk" class="spark"></canvas></div>
+          <div class="chart-box"><div class="chart-hdr"><span>LAT G</span><span id="cG">0.00G</span></div><canvas id="cvG" class="spark"></canvas></div>
+        </div>
+        <div class="map-canvas-wrap">
+          <canvas id="mapCanvas2" class="map-cv"></canvas>
+          <div id="coordBadge2" class="coord-badge">REALTIME MAP — 3.157900, 101.711600</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const BROKER_URL = "wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt";
+    let activeWs = null;
+
+    // Muat kelayakan tersimpan dalam pelayar
+    document.getElementById("inUser").value = localStorage.getItem("emqx_user") || "";
+    document.getElementById("inPass").value = localStorage.getItem("emqx_pass") || "";
+    document.getElementById("inTopic").value = localStorage.getItem("emqx_topic") || "telemetry_ride";
+
+    function saveAndConnect() {
+      localStorage.setItem("emqx_user", document.getElementById("inUser").value.trim());
+      localStorage.setItem("emqx_pass", document.getElementById("inPass").value.trim());
+      localStorage.setItem("emqx_topic", document.getElementById("inTopic").value.trim() || "telemetry_ride");
+      connectMQTT();
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+      btn.classList.add("active");
+      drawTrack();
+    }
+
+    // ==========================================
+    // 1. STATE TELEMETRI, JEJAK GPS & LAP
+    // ==========================================
+    let maxL = 0, maxR = 0, topSpd = 0, prevSpd = 0;
+    let lapRunning = false, lapStart = 0, lapElapsed = 0, lapNum = 1, laps = [];
+    const hist = { spd: [], lean: [], brk: [], g: [] };
+    const trackPoints = [];
+
+    function fmtTime(ms) {
+      const m = Math.floor(ms / 60000);
+      const s = ((ms % 60000) / 1000).toFixed(1);
+      return `${String(m).padStart(2, "0")}:${s.padStart(4, "0")}`;
+    }
+
+    setInterval(() => {
+      if (lapRunning) {
+        const cur = lapElapsed + (Date.now() - lapStart);
+        const txt = fmtTime(cur);
+        document.getElementById("lapTimer1").textContent = txt;
+        document.getElementById("lapTimer2").textContent = txt;
+      }
+    }, 100);
+
+    function toggleLap() {
+      if (!lapRunning) { lapStart = Date.now(); lapRunning = true; }
+      else { lapElapsed += Date.now() - lapStart; lapRunning = false; }
+    }
+
+    function recordLap() {
+      const cur = lapRunning ? lapElapsed + (Date.now() - lapStart) : lapElapsed;
+      laps.unshift(`L${lapNum}: ${fmtTime(cur)}`);
+      lapNum++; lapElapsed = 0; lapStart = Date.now();
+      document.getElementById("curLap2").textContent = `Lap ${lapNum}`;
+      document.getElementById("lapList").innerHTML = laps.join("<br>");
+    }
+
+    function resetLap() {
+      lapRunning = false; lapElapsed = 0; lapNum = 1; laps = [];
+      document.getElementById("lapTimer1").textContent = "00:00.0";
+      document.getElementById("lapTimer2").textContent = "00:00.0";
+      document.getElementById("curLap2").textContent = "Lap 1";
+      document.getElementById("lapList").textContent = "L1 (Live): 00:00.0";
+    }
+
+    function resetAll() {
+      maxL = 0; maxR = 0; topSpd = 0;
+      trackPoints.length = 0;
+      ["maxL1","maxL2","maxR1","maxR2"].forEach(id => document.getElementById(id).textContent = "0.0°");
+      document.getElementById("topSpd2").textContent = "0.0 km/h";
+      drawTrack();
+    }
+
+    // Lukis Peta Jejak GPS (Grid + Laluan + Penanda)
+    function renderTrackToCanvas(canvasId, lineColor) {
+      const cv = document.getElementById(canvasId);
+      if (!cv || cv.clientWidth === 0) return;
+      cv.width = cv.clientWidth;
+      cv.height = cv.clientHeight;
+      const ctx = cv.getContext("2d");
+      ctx.clearRect(0, 0, cv.width, cv.height);
+
+      // Grid latar belakang
+      ctx.strokeStyle = "#162032";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < cv.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke(); }
+      for (let y = 0; y < cv.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); }
+
+      if (trackPoints.length === 0) {
+        ctx.fillStyle = "#00e5ff";
+        ctx.beginPath(); ctx.arc(cv.width / 2, cv.height / 2, 7, 0, Math.PI * 2); ctx.fill();
+        return;
+      }
+
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      trackPoints.forEach(p => {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lng < minLng) minLng = p.lng;
+        if (p.lng > maxLng) maxLng = p.lng;
+      });
+
+      const pad = 40;
+      const spanLat = Math.max(maxLat - minLat, 0.0005);
+      const spanLng = Math.max(maxLng - minLng, 0.0005);
+      const midLat = (minLat + maxLat) / 2;
+      const midLng = (minLng + maxLng) / 2;
+      const scale = Math.min((cv.width - pad * 2) / spanLng, (cv.height - pad * 2) / spanLat);
+
+      const toXY = (p) => ({
+        x: cv.width / 2 + (p.lng - midLng) * scale,
+        y: cv.height / 2 - (p.lat - midLat) * scale
+      });
+
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 4;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      trackPoints.forEach((p, idx) => {
+        const pt = toXY(p);
+        idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      const lastPt = toXY(trackPoints[trackPoints.length - 1]);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(lastPt.x, lastPt.y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = lineColor; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    function drawTrack() {
+      renderTrackToCanvas("mapCanvas1", "#00e5ff");
+      renderTrackToCanvas("mapCanvas2", "#ff3b5c");
+    }
+
+    window.addEventListener("resize", drawTrack);
+
+    function drawSpark(id, arr, min, max, color) {
+      const cv = document.getElementById(id);
+      if (!cv || cv.clientWidth === 0) return;
+      const ctx = cv.getContext("2d");
+      cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      if (arr.length < 2) return;
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+      arr.forEach((v, i) => {
+        const x = (i / (arr.length - 1)) * cv.width;
+        const y = cv.height - ((v - min) / (max - min || 1)) * cv.height;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function updateTelemetry(d) {
+      const spd = Number(d.spd) || 0;
+      const lean = Number(d.lean) || 0;
+      const lat = Number(d.lat);
+      const lng = Number(d.lng);
+
+      // Putar Jarum SVG melalui atribut transform rasmi SVG
+      const clamped = Math.max(-60, Math.min(60, lean));
+      const needle = document.getElementById("needleGroup");
+      if (needle) needle.setAttribute("transform", `rotate(${clamped} 150 145)`);
+
+      document.getElementById("leanVal1").textContent = `${lean.toFixed(1)}°`;
+      document.getElementById("spdVal1").textContent = spd.toFixed(1);
+
+      if (lean < maxL) { maxL = lean; document.getElementById("maxL1").textContent = `${maxL.toFixed(1)}°`; document.getElementById("maxL2").textContent = `${maxL.toFixed(1)}°`; }
+      if (lean > maxR) { maxR = lean; document.getElementById("maxR1").textContent = `+${maxR.toFixed(1)}°`; document.getElementById("maxR2").textContent = `+${maxR.toFixed(1)}°`; }
+      if (spd > topSpd) { topSpd = spd; document.getElementById("topSpd2").textContent = `${topSpd.toFixed(1)} km/h`; }
+
+      if (!isNaN(lat) && !isNaN(lng) && lat !== 0) {
+        const last = trackPoints[trackPoints.length - 1];
+        if (!last || last.lat !== lat || last.lng !== lng) {
+          trackPoints.push({ lat, lng, lean });
+          if (trackPoints.length > 2000) trackPoints.shift();
+        }
+        document.getElementById("coordBadge1").textContent = `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)} | Titik: ${trackPoints.length}`;
+        document.getElementById("coordBadge2").textContent = `REALTIME MAP — ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        drawTrack();
+      }
+
+      const brk = prevSpd > spd ? Math.min(100, Math.round((prevSpd - spd) * 10)) : 0;
+      prevSpd = spd;
+      const latG = Math.abs(Math.tan(lean * Math.PI / 180));
+
+      document.getElementById("cSpd").textContent = spd.toFixed(1);
+      document.getElementById("cLean").textContent = `${lean.toFixed(1)}°`;
+      document.getElementById("cBrk").textContent = `${brk}%`;
+      document.getElementById("cG").textContent = `${latG.toFixed(2)}G`;
+
+      hist.spd.push(spd); hist.lean.push(lean); hist.brk.push(brk); hist.g.push(latG);
+      Object.keys(hist).forEach(k => { if (hist[k].length > 50) hist[k].shift(); });
+
+      drawSpark("cvSpd", hist.spd, 0, 180, "#00e5ff");
+      drawSpark("cvLean", hist.lean, -50, 50, "#ff3b5c");
+      drawSpark("cvBrk", hist.brk, 0, 100, "#ffab00");
+      drawSpark("cvG", hist.g, 0, 1.5, "#00e676");
+    }
+
+    // ==========================================
+    // 2. ENJIN WEBSOCKET MQTT 3.1.1 ASLI
+    // ==========================================
+    function encodeStr(s) {
+      const b = new TextEncoder().encode(s);
+      return [b.length >> 8, b.length & 0xff, ...b];
+    }
+    function encodeLen(len) {
+      const out = [];
+      do {
+        let d = len % 128; len = Math.floor(len / 128);
+        if (len > 0) d |= 128;
+        out.push(d);
+      } while (len > 0);
+      return out;
+    }
+
+    function connectMQTT() {
+      if (activeWs) { try { activeWs.close(); } catch(e){} }
+      const st = document.getElementById("connStatus");
+      const user = document.getElementById("inUser").value.trim();
+      const pass = document.getElementById("inPass").value.trim();
+      const topic = document.getElementById("inTopic").value.trim() || "telemetry_ride";
+
+      st.textContent = "🟡 Menyambung...";
+      const ws = new WebSocket(BROKER_URL, "mqtt");
+      activeWs = ws;
+      ws.binaryType = "arraybuffer";
+
+      ws.onopen = () => {
+        const cid = "web_" + Math.random().toString(16).slice(2, 8);
+        const flags = (user ? 0x80 : 0) | (pass ? 0x40 : 0) | 0x02;
+        const payload = [...encodeStr(cid)];
+        if (user) payload.push(...encodeStr(user));
+        if (pass) payload.push(...encodeStr(pass));
+        const varHdr = [0, 4, 77, 81, 84, 84, 4, flags, 0, 60];
+        const pkt = new Uint8Array([0x10, ...encodeLen(varHdr.length + payload.length), ...varHdr, ...payload]);
+        ws.send(pkt);
+      };
+
+      ws.onmessage = (ev) => {
+        const buf = new Uint8Array(ev.data);
+        if (buf[0] === 0x20 && buf[3] === 0x00) {
+          st.textContent = "🟢 Bersambung (Live)";
+          const subPayload = [0, 1, ...encodeStr(topic), 0];
+          ws.send(new Uint8Array([0x82, ...encodeLen(subPayload.length), ...subPayload]));
+        } else if ((buf[0] & 0xf0) === 0x30) {
+          const text = new TextDecoder().decode(buf);
+          let depth = 0, start = -1;
+          for (let i = 0; i < text.length; i++) {
+            if (text[i] === "{") { if (depth === 0) start = i; depth++; }
+            else if (text[i] === "}") {
+              depth--;
+              if (depth === 0 && start !== -1) {
+                try {
+                  const obj = JSON.parse(text.slice(start, i + 1));
+                  if (obj.lean !== undefined || obj.spd !== undefined) updateTelemetry(obj);
+                } catch (e) {}
+                start = -1;
+              }
+            }
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        st.textContent = "🔴 Terputus - Menyambung semula...";
+        setTimeout(() => { if (activeWs === ws) connectMQTT(); }, 3000);
+      };
+    }
+
+    drawTrack();
+    connectMQTT();
+  </script>
+</body>
+</html>
