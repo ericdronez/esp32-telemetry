@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Live Telemetry - ESP32-C3 Ride</title>
   
-  <!-- Memanggil fail pustaka tempatan GitHub -->
-  <script src="./paho-mqtt-min.js"></script>
+  <!-- Pustaka Rasmi MQTT.js melalui JSDelivr -->
+  <script src="https://jsdelivr.net"></script>
 
   <!-- Pustaka Peta Leaflet -->
   <link rel="stylesheet" href="https://jsdelivr.net" />
@@ -76,8 +76,9 @@
     window.onload = function() {
       const statusEl = document.getElementById('status');
 
-      if (typeof Paho === 'undefined') {
-        statusEl.innerText = '🔴 Fail paho-mqtt-min.js tiada dalam folder yang sama!';
+      if (typeof mqtt === 'undefined') {
+        statusEl.innerText = '🔴 Ralat: Pustaka MQTT.js gagal dimuatkan.';
+        statusEl.style.borderColor = '#ff3366';
         return;
       }
 
@@ -99,27 +100,45 @@
         pathPolyline = L.polyline(routeCoords, { color: '#00ffcc', weight: 4 }).addTo(map);
       }
 
-      // 2. Tetapan EMQX Cloud Anda
-      const EMQX_HOST  = 'https://emqxsl.com';
-      const EMQX_PORT  = 8084;
-      const EMQX_USER  = 'esp32c3_ride';
-      const EMQX_PASS  = '010985';
-      const MQTT_TOPIC = 'telemetry_ride';
-      
-      // Client ID 100% unik supaya tidak bertindih dengan tab lain
-      const CLIENT_ID  = 'HUD_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      // 2. Tetapan EMQX Cloud Anda (MQTT.js Standard)
+      const EMQX_BROKER = 'wss://https://emqxsl.com';
+      const MQTT_TOPIC  = 'telemetry_ride';
 
-      const ClientConstructor = Paho.Client || (Paho.MQTT && Paho.MQTT.Client);
-      const client = new ClientConstructor(EMQX_HOST, EMQX_PORT, "/mqtt", CLIENT_ID);
+      statusEl.innerText = '🟡 Menghubungi EMQX Cloud...';
 
-      client.onConnectionLost = function (responseObject) {
-        statusEl.innerText = '🟠 Terputus: ' + responseObject.errorMessage;
+      const client = mqtt.connect(EMQX_BROKER, {
+        username: 'esp32c3_ride',
+        password: '010985',
+        clientId: 'HUD_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        protocolVersion: 4, // MQTT 3.1.1 standard rasmi
+        keepalive: 30,
+        reconnectPeriod: 3000,
+        connectTimeout: 10000
+      });
+
+      client.on('connect', () => {
+        statusEl.innerText = '🟢 Bersambung (EMQX Live)';
+        statusEl.style.borderColor = '#00ffcc';
+        client.subscribe(MQTT_TOPIC, { qos: 0 }, (err) => {
+          if (err) {
+            statusEl.innerText = '🔴 Gagal Subscribe: ' + err.message;
+            statusEl.style.borderColor = '#ff3366';
+          }
+        });
+      });
+
+      client.on('error', (err) => {
+        statusEl.innerText = '🔴 Ralat EMQX: ' + (err.message || JSON.stringify(err));
+        statusEl.style.borderColor = '#ff3366';
+      });
+
+      client.on('close', () => {
+        statusEl.innerText = '🟠 Terputus (Semak Username/Password & Cache)';
         statusEl.style.borderColor = '#ffaa00';
-        setTimeout(connectEMQX, 3000);
-      };
+      });
 
-      client.onMessageArrived = function (message) {
-        const rawText = message.payloadString.trim();
+      client.on('message', (topic, message) => {
+        const rawText = message.toString().trim();
         try {
           const data = JSON.parse(rawText);
 
@@ -149,38 +168,7 @@
           statusEl.innerText = '⚠️ Bukan JSON sah: ' + rawText;
           statusEl.style.borderColor = '#ffaa00';
         }
-      };
-
-      function connectEMQX() {
-        statusEl.innerText = '🟡 Menyambung ke EMQX Cloud...';
-        client.connect({
-          useSSL: true,
-          userName: EMQX_USER,
-          password: EMQX_PASS,
-          keepAliveInterval: 30,
-          cleanSession: true,
-          timeout: 10,
-          onSuccess: function () {
-            statusEl.innerText = '🟢 Bersambung (EMQX Live)';
-            statusEl.style.borderColor = '#00ffcc';
-            client.subscribe(MQTT_TOPIC);
-          },
-          onFailure: function (err) {
-            statusEl.innerText = '🔴 Gagal Sambung: ' + err.errorMessage;
-            statusEl.style.borderColor = '#ff3366';
-            setTimeout(connectEMQX, 3000);
-          }
-        });
-      }
-
-      // Sambung semula secara automatik apabila tab telefon dibuka semula
-      document.addEventListener("visibilitychange", function() {
-        if (!document.hidden && !client.isConnected()) {
-          connectEMQX();
-        }
       });
-
-      connectEMQX();
     };
   </script>
 </body>
