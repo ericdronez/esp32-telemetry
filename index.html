@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Live Telemetry - ESP32-C3 Ride</title>
+  
+  <!-- Pustaka Rasmi Paho MQTT (Sama seperti Konsol EMQX) -->
+  <script src="https://cloudflare.com" type="text/javascript"></script>
+
+  <!-- Pustaka Peta Leaflet -->
+  <link rel="stylesheet" href="https://cloudflare.com" />
+  <script src="https://cloudflare.com"></script>
+
+  <style>
+    body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Roboto, sans-serif; background: #111; color: #fff; overflow: hidden; }
+    #status { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000; background: rgba(15, 15, 15, 0.92); border: 1px solid #444; padding: 10px 14px; border-radius: 12px; font-size: 0.85rem; font-weight: 500; max-width: fit-content; }
+    #map { height: 64%; width: 100%; background: #1a1a1a; }
+    #hud { height: 36%; display: flex; justify-content: space-around; align-items: center; background: #161616; border-top: 2px solid #2a2a2a; padding: 0 10px; }
+    .panel { text-align: center; flex: 1; }
+    .value { font-size: 2.7rem; font-weight: 800; color: #00ffcc; letter-spacing: -1px; }
+    .label { font-size: 0.8rem; color: #999; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 4px; }
+    #horizon-box { width: 125px; height: 125px; border: 3px solid #333; border-radius: 50%; position: relative; overflow: hidden; margin: 0 auto 8px; background: #1e1e1e; }
+    #horizon-center { width: 8px; height: 8px; background: #fff; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3; }
+    #horizon-bar { width: 100%; height: 4px; background: #ff3366; position: absolute; top: 50%; left: 0; transform-origin: center; transition: transform 0.08s linear; z-index: 2; }
+  </style>
+</head>
+<body>
+
+  <div id="status">🟡 Memulakan sistem...</div>
+  <div id="map"></div>
+
+  <div id="hud">
+    <div class="panel">
+      <div class="value" id="speed-val">0.0</div>
+      <div class="label">Kelajuan (km/j)</div>
+    </div>
+
+    <div class="panel">
+      <div class="value" id="lean-val">0.0°</div>
+      <div id="horizon-box">
+        <div id="horizon-center"></div>
+        <div id="horizon-bar"></div>
+      </div>
+      <div class="label">Lean Angle</div>
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+
+    // Semak sama ada pelayar anda menyekat internet (Mod File Viewer)
+    if (typeof Paho === 'undefined') {
+      statusEl.innerText = '🔴 Pelayar menyekat skrip luar! Sila hoskan fail ini di web (GitHub Pages / Netlify / Tiiny.host)';
+      throw new Error('Paho MQTT blocked');
+    }
+
+    // 1. Mulakan Peta
+    let map, marker, pathPolyline;
+    let routeCoords = [];
+    const startPos = [3.1390, 101.6869];
+
+    if (typeof L !== 'undefined') {
+      map = L.map('map', { zoomControl: false }).setView(startPos, 16);
+      L.tileLayer('https://{s}about:sanitized{z}/{x}/{y}{r}.png', {
+        maxZoom: 19
+      }).addTo(map);
+
+      marker = L.circleMarker(startPos, {
+        radius: 8, fillColor: "#00ffcc", color: "#ffffff", weight: 2, fillOpacity: 1
+      }).addTo(map);
+
+      pathPolyline = L.polyline(routeCoords, { color: '#00ffcc', weight: 4 }).addTo(map);
+    } else {
+      statusEl.innerText = '🟠 Peta disekat oleh pelayar (Sila buka melalui URL https://)';
+    }
+
+    // 2. Tetapan EMQX Cloud Anda (Paho MQTT)
+    const EMQX_HOST  = 'https://emqxsl.com';
+    const EMQX_PORT  = 8084;
+    const EMQX_USER  = 'esp32c3_ride';
+    const EMQX_PASS  = '010985';
+    const MQTT_TOPIC = 'telemetry_ride';
+    const CLIENT_ID  = 'WebHUD_' + Math.random().toString(16).substr(2, 6);
+
+    statusEl.innerText = '🟡 Menghubungi EMQX Cloud...';
+
+    const client = new Paho.MQTT.Client(EMQX_HOST, EMQX_PORT, "/mqtt", CLIENT_ID);
+
+    client.onConnectionLost = function (responseObject) {
+      statusEl.innerText = '🟠 Terputus: ' + responseObject.errorMessage;
+      statusEl.style.borderColor = '#ffaa00';
+      setTimeout(connectEMQX, 3000); // Cuba sambung semula automatik
+    };
+
+    client.onMessageArrived = function (message) {
+      try {
+        const data = JSON.parse(message.payloadString);
+        if (data.spd !== undefined) document.getElementById('speed-val').innerText = parseFloat(data.spd).toFixed(1);
+        if (data.lean !== undefined) {
+          const lean = parseFloat(data.lean);
+          document.getElementById('lean-val').innerText = lean.toFixed(1) + '°';
+          document.getElementById('horizon-bar').style.transform = `rotate(${lean}deg)`;
+        }
+        if (data.lat !== undefined && data.lng !== undefined && map) {
+          const newPos = [parseFloat(data.lat), parseFloat(data.lng)];
+          marker.setLatLng(newPos);
+          map.panTo(newPos);
+          routeCoords.push(newPos);
+          pathPolyline.setLatLngs(routeCoords);
+        }
+      } catch (e) {
+        statusEl.innerText = '⚠️ Data masuk bukan format JSON sah';
+      }
+    };
+
+    function connectEMQX() {
+      client.connect({
+        useSSL: true,
+        userName: EMQX_USER,
+        password: EMQX_PASS,
+        timeout: 8,
+        onSuccess: function () {
+          statusEl.innerText = '🟢 Bersambung (EMQX Live)';
+          statusEl.style.borderColor = '#00ffcc';
+          client.subscribe(MQTT_TOPIC);
+        },
+        onFailure: function (err) {
+          statusEl.innerText = '🔴 Gagal Sambung: ' + err.errorMessage;
+          statusEl.style.borderColor = '#ff3366';
+        }
+      });
+    }
+
+    connectEMQX();
+  </script>
+</body>
+</html>
