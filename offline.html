@@ -163,6 +163,7 @@
                 <div class="stat-row"><span>Replay Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
                 <div class="stat-row"><span>Max Left Lean:</span><span class="stat-val" style="color:var(--accent-blue)" id="maxLeftText">0.0°</span></div>
                 <div class="stat-row"><span>Max Right Lean:</span><span class="stat-val" style="color:var(--accent-red)" id="maxRightText">0.0°</span></div>
+                <div class="stat-row"><span>Max Gyro Level:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sessionMaxGyroLevel">0° UPRIGHT</span></div>
                 <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sideTopSpeed">0.0 km/h</span></div>
                 <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
             </div>
@@ -334,7 +335,7 @@
         setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
 
         let csvRows = [], playbackIdx = 0, playbackTimer = null;
-        let gpsHistory = [], maxLeftLean = 0, maxRightLean = 0;
+        let gpsHistory = [], maxLeftLean = 0, maxRightLean = 0, maxGyroLean = 0;
         let records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
         let histSpeed = Array(50).fill(0), histThrottle = Array(50).fill(0), histBrake = Array(50).fill(0), histG = Array(50).fill(0);
         let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
@@ -657,6 +658,8 @@
             gpsHistory = [];
             maxLeftLean = 0;
             maxRightLean = 0;
+            maxGyroLean = 0;
+            document.getElementById('sessionMaxGyroLevel').innerText = '0° UPRIGHT';
             records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
             histSpeed = Array(50).fill(0);
             histThrottle = Array(50).fill(0);
@@ -688,6 +691,19 @@
 
             updateMotoGPGauge(lean, speed);
             updateLeanComparisonGauge(lean);
+
+            const absLean = Math.abs(lean);
+            if (absLean > maxGyroLean) {
+                maxGyroLean = absLean;
+                let maxGyroLevel = '0° UPRIGHT';
+                if (maxGyroLean >= 64) maxGyroLevel = '64°+ MOTOGP';
+                else if (maxGyroLean >= 61) maxGyroLevel = '61° SBK';
+                else if (maxGyroLean >= 55) maxGyroLevel = '55° SUPER SPORT';
+                else if (maxGyroLean >= 50) maxGyroLevel = '50° STREET BIKE';
+                else if (maxGyroLean >= 40) maxGyroLevel = '40° SCOOTER';
+                else if (maxGyroLean > 3) maxGyroLevel = maxGyroLean.toFixed(1) + '° CRUISING';
+                document.getElementById('sessionMaxGyroLevel').innerText = maxGyroLevel;
+            }
 
             const sec = frameIndex * 0.1;
             const m = Math.floor(sec / 60);
