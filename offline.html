@@ -258,28 +258,40 @@
         let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
         let streetLayer = null, satLayer = null;
 
-        // Render MotoGP Segmented Color Arcs around the gauge (cx=95, cy=92)
+               // Render MotoGP Segmented Color Arcs around the gauge (cx=95, cy=92)
+        // Updated: 0° to 90° range (Left & Right), Red bar active from 64° to 90°
         function updateMotoGPGauge(leanDeg, speedKmh) {
-            const absLean = Math.min(60, Math.abs(leanDeg));
+            const absLean = Math.min(90, Math.abs(leanDeg));
             document.getElementById('vaLean').textContent = Math.round(absLean) + '°';
             document.getElementById('vaSpeed').textContent = Math.round(speedKmh);
 
             const segContainer = document.getElementById('gaugeSegments');
             segContainer.innerHTML = '';
 
-            // 5 segmented blocks matching the reference image (Green -> Olive -> Gold -> Orange -> Red)
-            const segmentColors = ['#18a838', '#8ea818', '#b88614', '#b85010', '#a81c14'];
-            const totalBlocks = 5;
-            const activeBlocks = Math.ceil((absLean / 55) * totalBlocks);
+            // 5 base blocks covering 0° to 64° + 1 extended red block covering 64° to 90°
+            const segmentColors = ['#18a838', '#8ea818', '#b88614', '#b85010', '#a81c14', '#ff1e1e'];
+            const totalBlocks = 6;
             const isLeft = leanDeg < 0;
 
             const cx = 95, cy = 92, rInner = 54, rOuter = 69;
-            const stepDeg = 10.5;
+            const baseStepDeg = 64 / 5; // 12.8° per block for first 5 blocks (0° to 64°)
             const gapDeg = 1.4;
 
             for (let i = 0; i < totalBlocks; i++) {
-                const startOffset = i * stepDeg + gapDeg / 2;
-                const endOffset = (i + 1) * stepDeg - gapDeg / 2;
+                let startOffset, endOffset, isLit;
+
+                if (i < 5) {
+                    // Blocks 0-4: 0° to 64°
+                    startOffset = i * baseStepDeg + gapDeg / 2;
+                    endOffset = (i + 1) * baseStepDeg - gapDeg / 2;
+                    const blockThreshold = (i / 5) * 64;
+                    isLit = absLean > 1 && absLean > blockThreshold;
+                } else {
+                    // Block 5 (Red Extension): 64° to 90°
+                    startOffset = 64 + gapDeg / 2;
+                    endOffset = 90 - gapDeg / 2;
+                    isLit = absLean >= 64;
+                }
 
                 const a1 = isLeft ? (-90 - endOffset) : (-90 + startOffset);
                 const a2 = isLeft ? (-90 - startOffset) : (-90 + endOffset);
@@ -292,15 +304,15 @@
                 const x2In  = cx + rInner * Math.cos(rad2), y2In  = cy + rInner * Math.sin(rad2);
                 const x1In  = cx + rInner * Math.cos(rad1), y1In  = cy + rInner * Math.sin(rad1);
 
-                const isLit = i < activeBlocks && absLean > 1;
                 const pathData = `M ${x1Out.toFixed(1)} ${y1Out.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${x2Out.toFixed(1)} ${y2Out.toFixed(1)} L ${x2In.toFixed(1)} ${y2In.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${x1In.toFixed(1)} ${y1In.toFixed(1)} Z`;
 
-                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const path = document.createElementNS('http://w3.org', 'path');
                 path.setAttribute('d', pathData);
                 path.setAttribute('fill', isLit ? segmentColors[i] : '#14181f');
                 segContainer.appendChild(path);
             }
         }
+
 
         // Generate default sample ride data so Simulate Ride works immediately or with uploaded CSV
         function generateSampleCsvData() {
