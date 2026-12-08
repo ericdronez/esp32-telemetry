@@ -470,7 +470,8 @@
 
         function parseCsvText(text) {
             if (!text || typeof text !== 'string') return false;
-            const lines = text.trim().split(/?
+            const lines = text.trim().split(/
+?
 /).filter(l => l.trim().length > 0);
             if (lines.length < 2) return false;
             const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
