@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline System - ESP32-C3 Telemetry Replay & CSV Export</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
+            --text-main: #e6edf3; --text-muted: #8b949e;
+            --accent-blue: #00d2ff; --accent-red: #ff3b30;
+            --accent-green: #34c759; --accent-yellow: #ffcc00;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-main); font-size: 12px; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; background: #101418; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
+        .btn-back { background: #21262d; color: var(--text-main); border: 1px solid var(--border-color); padding: 4px 12px; border-radius: 4px; text-decoration: none; font-weight: 700; font-size: 11px; }
+        .btn-back:hover { background: #30363d; }
+
+        /* Offline Action Bar (Download & Upload CSV + Simulate Ride) */
+        .offline-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #181d23; padding: 8px 16px; border-bottom: 1px solid var(--border-color); }
+        .btn-download { background: #1f6feb; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; display: flex; align-items: center; gap: 5px; }
+        .btn-download:hover { background: #388bfd; }
+        .btn-upload { background: #8957e5; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; display: flex; align-items: center; gap: 5px; }
+        .btn-upload:hover { background: #a371f7; }
+        .btn-sim { background: #2ea043; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; }
+        .btn-sim.running { background: #da3633; }
+        .offline-bar select, .offline-bar input[type="range"] { background: #0b0e11; border: 1px solid var(--border-color); color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; }
+        .file-badge { background: #0b0e11; border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 4px; color: var(--accent-blue); font-family: 'Consolas', monospace; font-size: 11px; }
+
+        .main-layout { display: grid; grid-template-columns: 245px 1fr; gap: 10px; padding: 10px; height: calc(100vh - 80px); }
+        .sidebar { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+        .card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; }
+        .card-header { font-size: 11px; font-weight: 700; color: var(--accent-blue); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+        .stat-val { font-weight: 700; font-family: 'Consolas', monospace; }
+        .right-column { display: flex; flex-direction: column; gap: 10px; }
+
+        /* Top 4 Telemetry Charts */
+        .charts-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; height: 110px; }
+        .chart-card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; }
+        .chart-header { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 4px; }
+        .chart-canvas { width: 100%; flex: 1; background: #0d1014; border-radius: 3px; }
+
+        /* Visual Analysis with MotoGP Semi-Circular Lean Angle Gauge (0° to 90°, Red >= 64°) */
+        .visual-analysis-box {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px 18px;
+            position: relative;
+            display: grid;
+            grid-template-columns: 270px 115px 175px 1fr;
+            align-items: center;
+            gap: 16px;
+            min-height: 185px;
+        }
+        .va-tag { position: absolute; top: 0; left: 0; background: var(--accent-blue); color: #000; font-size: 10px; font-weight: 800; padding: 2px 8px; border-bottom-right-radius: 6px; }
+        .lean-gauge-wrap { display: flex; flex-direction: column; justify-content: center; align-items: center; padding-top: 8px; }
+        .speed-box { text-align: center; border-left: 1px solid var(--border-color); padding-left: 10px; }
+        .speed-big { font-size: 34px; font-weight: 800; color: var(--accent-blue); line-height: 1; font-family: 'Consolas', monospace; }
+        .pitch-stats-box { border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
+        .bars-wrapper { display: flex; flex-direction: column; gap: 12px; }
+        .bar-item { display: flex; align-items: center; gap: 8px; }
+        .bar-title { width: 110px; font-size: 11px; font-weight: 700; }
+        .progress-bg { flex: 1; height: 16px; background: #0b0e11; border: 1px solid var(--border-color); border-radius: 3px; overflow: hidden; }
+        .fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.08s linear; }
+        .fill-throttle { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.08s linear; }
+
+        /* Tracker & Map */
+        .tracker-box { flex: 1; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; display: flex; flex-direction: column; position: relative; overflow: hidden; min-height: 260px; }
+        .tracker-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #1a1f26; border-bottom: 1px solid var(--border-color); z-index: 20; }
+        .toolbar-controls { display: flex; align-items: center; gap: 8px; }
+        .toggle-group { display: flex; background: #0b0e11; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; }
+        .toggle-btn { padding: 4px 16px; border: none; background: transparent; color: var(--text-muted); font-weight: 700; cursor: pointer; font-size: 11px; }
+        .toggle-btn.active { background: #e6edf3; color: #0b0e11; }
+        .canvas-container { flex: 1; position: relative; width: 100%; height: 100%; min-height: 220px; }
+        #passiveCanvas { width: 100%; height: 100%; display: block; background: #0e1115; }
+        #mapView { width: 100%; height: 100%; display: none; background: #0e1115; z-index: 10; }
+        .records-hud { position: absolute; top: 12px; left: 12px; background: rgba(11, 14, 17, 0.88); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; z-index: 500; pointer-events: none; }
+        .records-hud div { font-size: 11px; margin-bottom: 3px; font-weight: 600; }
+        .cam-box { position: absolute; bottom: 12px; right: 12px; width: 190px; height: 110px; border: 2px solid var(--border-color); border-radius: 6px; overflow: hidden; z-index: 500; display: flex; flex-direction: column; background: #000; }
+        .colour-bars { flex: 1; display: flex; }
+        .colour-bars span { flex: 1; }
+        .cam-footer { background: rgba(0,0,0,0.85); color: #fff; font-size: 9px; text-align: center; padding: 2px; font-weight: 700; }
+        .gps-callout-label { background: rgba(11, 14, 17, 0.92); border: 1px solid #444; color: #fff; font-weight: bold; font-size: 10px; padding: 2px 5px; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div style="display:flex; align-items:center; gap:12px;">
+            <a href="indextest.html" class="btn-back">← Live Telemetry</a>
+            <span style="font-weight:800; color:var(--accent-blue); letter-spacing:0.5px;">OFFLINE SYSTEM — TELEMETRY ANALYZER & SIMULATOR</span>
+        </div>
+        <div>System Clock : <span id="netClock">--:--:--</span></div>
+    </div>
+
+    <div class="offline-bar">
+        <!-- Option 1: Download CSV for Garmin / External Telemetry -->
+        <button class="btn-download" onclick="downloadGarminCSV()">⬇ Download .CSV (Garmin / Telemetry)</button>
+
+        <!-- Option 2: Upload CSV to Simulate Ride -->
+        <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="handleCsvUpload(event)">
+        <button class="btn-upload" onclick="document.getElementById('csvFileInput').click()">⬆ Upload .CSV File</button>
+
+        <span class="file-badge" id="loadedFileName">Sample_MotoGP_Ride.csv</span>
+
+        <button class="btn-sim" id="btnSim" onclick="toggleCsvPlayback()">▶ Simulate Ride</button>
+
+        <label>Speed:</label>
+        <select id="playbackSpeed" onchange="updatePlaybackSpeed()">
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+        </select>
+
+        <input type="range" id="timelineScrubber" min="0" max="100" value="0" style="width:160px;" oninput="scrubTimeline(this.value)">
+        <span id="frameProgress" style="font-family:Consolas,monospace; color:var(--text-muted);">0 / 0</span>
+
+        <label style="margin-left:auto;">Max Pitch:</label>
+        <select id="pitchScaleSel">
+            <option value="15">15°</option>
+            <option value="30" selected>30°</option>
+            <option value="45">45°</option>
+        </select>
+    </div>
+
+    <div class="main-layout">
+        <!-- Sidebar: Connection & Lap Times removed, Session Data at top -->
+        <div class="sidebar">
+            <div class="card">
+                <div class="card-header">SESSION DATA — OFFLINE LOG</div>
+                <div class="stat-row"><span>Device:</span><span class="stat-val">XIAO ESP32-C3 (SD)</span></div>
+                <div class="stat-row"><span>Mode:</span><span class="stat-val" style="color:var(--accent-green);" id="sessionMode">CSV Replay</span></div>
+                <div class="stat-row"><span>Replay Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
+                <div class="stat-row"><span>Max Left Lean:</span><span class="stat-val" style="color:var(--accent-blue)" id="maxLeftText">0.0°</span></div>
+                <div class="stat-row"><span>Max Right Lean:</span><span class="stat-val" style="color:var(--accent-red)" id="maxRightText">0.0°</span></div>
+                <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sideTopSpeed">0.0 km/h</span></div>
+                <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
+            </div>
+        </div>
+
+        <div class="right-column">
+            <div class="charts-grid">
+                <div class="chart-card"><div class="chart-header"><span>SPEED (km/h)</span><span id="lblChartSpeed" style="color:var(--accent-blue)">0.0</span></div><canvas id="chartSpeed" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>THROTTLE (-Pitch)</span><span id="lblChartThrottle" style="color:var(--accent-green)">0%</span></div><canvas id="chartThrottle" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>BRAKE (+Pitch)</span><span id="lblChartBrake" style="color:var(--accent-red)">0%</span></div><canvas id="chartBrake" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>G-FORCE (G)</span><span id="lblChartG" style="color:var(--accent-yellow)">0.00G</span></div><canvas id="chartG" class="chart-canvas"></canvas></div>
+            </div>
+
+            <div class="visual-analysis-box">
+                <div class="va-tag">Visual Analysis</div>
+
+                <!-- MotoGP Semi-Circular Lean Angle Gauge (0° to 90°, Red >= 64°, Max Gyro Dot Indicator) -->
+                <div class="lean-gauge-wrap">
+                    <svg id="motogpGauge" width="256" height="156" viewBox="0 0 280 172">
+                        <defs>
+                            <!-- Glossy Dome & Inner Shadow Gradients -->
+                            <radialGradient id="domeInner" cx="50%" cy="85%" r="80%">
+                                <stop offset="0%" stop-color="#2a2e35"/>
+                                <stop offset="70%" stop-color="#14171c"/>
+                                <stop offset="100%" stop-color="#07090c"/>
+                            </radialGradient>
+                            <linearGradient id="glassShine" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+                                <stop offset="50%" stop-color="#ffffff" stop-opacity="0.03"/>
+                                <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                            </linearGradient>
+                            <linearGradient id="bezelGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#484f5c"/>
+                                <stop offset="50%" stop-color="#1b1f26"/>
+                                <stop offset="100%" stop-color="#0b0d10"/>
+                            </linearGradient>
+                        </defs>
+
+                        <!-- Outer Semi-Circular Bezel (cx=140, cy=134, r=122 -> spans -90° left to +90° right) -->
+                        <path d="M 14 134 A 126 126 0 0 1 266 134 Z" fill="url(#bezelGrad)" stroke="#555e6e" stroke-width="2"/>
+                        <path d="M 26 134 A 114 114 0 0 1 254 134 Z" fill="url(#domeInner)"/>
+
+                        <!-- Background Dimmed Scale Sectors (0° to 90° Left & Right) -->
+                        <g id="gaugeBgSectors"></g>
+
+                        <!-- Active Lit Lean Sectors (from 0° up to current angle) -->
+                        <g id="gaugeActiveSectors"></g>
+
+                        <!-- Radial Tick Lines (0°, 40°, 50°, 55°, 61°, 64°, 90°) -->
+                        <g id="gaugeTicks"></g>
+
+                        <!-- Inner Dark Cutout Dome -->
+                        <path d="M 64 134 A 76 76 0 0 1 216 134 Z" fill="#181b20" stroke="#2f3540" stroke-width="1.5"/>
+
+                        <!-- Current Lean Angle Pointer Needle -->
+                        <line id="leanPointerLine" x1="140" y1="134" x2="140" y2="24" stroke="#ff2a2a" stroke-width="3.5" stroke-linecap="round"/>
+
+                        <!-- Center Digital Readout (Turns Red at >= 64°) -->
+                        <text id="vaLean" x="142" y="116" text-anchor="middle" fill="#ffffff" font-family="Arial Black, Segoe UI, sans-serif" font-weight="900" font-size="44" style="text-shadow: 0 2px 6px rgba(0,0,0,0.9);">0°</text>
+
+                        <!-- Glossy Glass Reflection Overlay on Upper Dome -->
+                        <path d="M 32 126 A 108 102 0 0 1 248 126 Q 140 96 32 126 Z" fill="url(#glassShine)" pointer-events="none"/>
+
+                        <!-- Max Lean Gyro Recorded Indicators (Red Glowing Dots on Outer Bezel Rim) -->
+                        <g id="maxLeftDotGroup" style="display:none;">
+                            <circle id="maxLeftDotGlow" cx="140" cy="14" r="6.5" fill="#ff1e1e" opacity="0.45"/>
+                            <circle id="maxLeftDot" cx="140" cy="14" r="4" fill="#ff2a2a" stroke="#ffffff" stroke-width="1"/>
+                        </g>
+                        <g id="maxRightDotGroup" style="display:none;">
+                            <circle id="maxRightDotGlow" cx="140" cy="14" r="6.5" fill="#ff1e1e" opacity="0.45"/>
+                            <circle id="maxRightDot" cx="140" cy="14" r="4" fill="#ff2a2a" stroke="#ffffff" stroke-width="1"/>
+                        </g>
+
+                        <!-- Bottom Metallic Plate "LEAN ANGLE" -->
+                        <rect x="24" y="133" width="232" height="28" rx="3" fill="url(#bezelGrad)" stroke="#7a8496" stroke-width="1.5"/>
+                        <rect x="27" y="136" width="226" height="22" rx="2" fill="#0d1014"/>
+                        <text x="140" y="152" text-anchor="middle" fill="#e6edf3" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="13" letter-spacing="2">LEAN ANGLE</text>
+
+                        <!-- Scale Labels (90° L, 0°, 90° R) -->
+                        <text x="14" y="152" text-anchor="middle" fill="#8b949e" font-size="9" font-weight="700">90°</text>
+                        <text x="140" y="10" text-anchor="middle" fill="#8b949e" font-size="9" font-weight="700">0°</text>
+                        <text x="266" y="152" text-anchor="middle" fill="#8b949e" font-size="9" font-weight="700">90°</text>
+                    </svg>
+                </div>
+
+                <!-- Speed Readout -->
+                <div class="speed-box">
+                    <div class="speed-big" id="vaSpeed">0.0</div>
+                    <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px; font-weight: 700;">SPEED (KM/H)</div>
+                </div>
+
+                <div class="pitch-stats-box">
+                    <div class="stat-row"><span>Current Pitch:</span><span class="stat-val" id="vaPitch">0.0°</span></div>
+                    <div class="stat-row"><span>Max Left Gyro:</span><span class="stat-val" style="color:var(--accent-blue)" id="vaMaxLeft">0.0°</span></div>
+                    <div class="stat-row"><span>Max Right Gyro:</span><span class="stat-val" style="color:var(--accent-red)" id="vaMaxRight">0.0°</span></div>
+                    <div class="stat-row"><span>G-Force:</span><span class="stat-val" style="color:var(--accent-yellow)" id="vaGforce">0.00G</span></div>
+                </div>
+
+                <div class="bars-wrapper">
+                    <div class="bar-item">
+                        <span class="bar-title" style="color: var(--accent-red);">BRAKE (+Pitch)</span>
+                        <div class="progress-bg"><div class="fill-brake" id="barBrake"></div></div>
+                        <span class="stat-val" id="txtBrake" style="width: 38px; text-align: right;">0%</span>
+                    </div>
+                    <div class="bar-item">
+                        <span class="bar-title" style="color: var(--accent-green);">THROTTLE (-Pitch)</span>
+                        <div class="progress-bg"><div class="fill-throttle" id="barThrottle"></div></div>
+                        <span class="stat-val" id="txtThrottle" style="width: 38px; text-align: right;">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tracker-box">
+                <div class="tracker-toolbar">
+                    <div style="font-weight: 700; font-size: 13px;">Offline GPS Track Replay / Telemetry Logger</div>
+                    <div class="toolbar-controls">
+                        <div class="toggle-group" id="mapStyleGroup" style="display:none;">
+                            <button class="toggle-btn active" id="btnStreet" onclick="setMapLayer('street')">Street</button>
+                            <button class="toggle-btn" id="btnSat" onclick="setMapLayer('satellite')">Satellite</button>
+                        </div>
+                        <div class="toggle-group">
+                            <button class="toggle-btn active" id="btnPassive" onclick="setTrackerMode('passive')">Passive</button>
+                            <button class="toggle-btn" id="btnMap" onclick="setTrackerMode('map')">Map</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="canvas-container">
+                    <canvas id="passiveCanvas"></canvas>
+                    <div id="mapView"></div>
+                    <div class="records-hud">
+                        <div style="color: var(--accent-yellow);">⚡ Max Top Speed: <span id="hudTopSpeed">0.0 km/h</span></div>
+                        <div style="color: var(--accent-red);">🛑 Max Brake (+Pitch): <span id="hudMaxBrake">0.0°</span></div>
+                        <div style="color: var(--accent-green);">🚀 Max Throttle (-Pitch): <span id="hudMaxThrottle">0.0°</span></div>
+                    </div>
+                    <div class="cam-box">
+                        <div class="colour-bars">
+                            <span style="background:#ffffff"></span><span style="background:#ffcc00"></span>
+                            <span style="background:#00d2ff"></span><span style="background:#34c759"></span>
+                            <span style="background:#ff2d55"></span><span style="background:#ff3b30"></span>
+                            <span style="background:#007aff"></span>
+                        </div>
+                        <div class="cam-footer">CAM FEED PLACEHOLDER (COLOUR BAR)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
+
+        let csvRows = [], playbackIdx = 0, playbackTimer = null;
+        let gpsHistory = [], maxLeftLean = 0, maxRightLean = 0;
+        let records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
+        let histSpeed = Array(50).fill(0), histThrottle = Array(50).fill(0), histBrake = Array(50).fill(0), histG = Array(50).fill(0);
+        let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
+        let streetLayer = null, satLayer = null;
+
+        // Build SVG Arc Wedge helper (0° = Top vertical, -90° = Left horizontal, +90° = Right horizontal)
+        function createWedgePath(cx, cy, rIn, rOut, degStart, degEnd) {
+            const rad1 = (degStart - 90) * Math.PI / 180;
+            const rad2 = (degEnd - 90) * Math.PI / 180;
+            const x1Out = cx + rOut * Math.cos(rad1), y1Out = cy + rOut * Math.sin(rad1);
+            const x2Out = cx + rOut * Math.cos(rad2), y2Out = cy + rOut * Math.sin(rad2);
+            const x2In  = cx + rIn  * Math.cos(rad2), y2In  = cy + rIn  * Math.sin(rad2);
+            const x1In  = cx + rIn  * Math.cos(rad1), y1In  = cy + rIn  * Math.sin(rad1);
+            const largeArc = Math.abs(degEnd - degStart) > 180 ? 1 : 0;
+            const sweep = degEnd >= degStart ? 1 : 0;
+            return `M ${x1Out.toFixed(2)} ${y1Out.toFixed(2)} A ${rOut} ${rOut} 0 ${largeArc} ${sweep} ${x2Out.toFixed(2)} ${y2Out.toFixed(2)} L ${x2In.toFixed(2)} ${y2In.toFixed(2)} A ${rIn} ${rIn} 0 ${largeArc} ${1 - sweep} ${x1In.toFixed(2)} ${y1In.toFixed(2)} Z`;
+        }
+
+        // Initialize static background sectors & ticks (0° to 90°, Red zone starts at 64°)
+        function initMotoGPGaugeScale() {
+            const cx = 140, cy = 134, rIn = 76, rOut = 113;
+            const bgContainer = document.getElementById('gaugeBgSectors');
+            const tickContainer = document.getElementById('gaugeTicks');
+            bgContainer.innerHTML = '';
+            tickContainer.innerHTML = '';
+
+            // Zone definitions matching MotoGP reference: 0-40 Green, 40-50 Yellow, 50-55 Amber, 55-64 Orange, 64-90 RED
+            const zones = [
+                { from: 0,  to: 40, color: '#84cc16' },
+                { from: 40, to: 50, color: '#eab308' },
+                { from: 50, to: 55, color: '#f59e0b' },
+                { from: 55, to: 64, color: '#ea580c' },
+                { from: 64, to: 90, color: '#dc2626' }
+            ];
+
+            zones.forEach(z => {
+                // Right side (+from to +to)
+                const pR = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pR.setAttribute('d', createWedgePath(cx, cy, rIn, rOut, z.from, z.to));
+                pR.setAttribute('fill', z.color);
+                pR.setAttribute('opacity', '0.24');
+                bgContainer.appendChild(pR);
+
+                // Left side (-to to -from)
+                const pL = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pL.setAttribute('d', createWedgePath(cx, cy, rIn, rOut, -z.to, -z.from));
+                pL.setAttribute('fill', z.color);
+                pL.setAttribute('opacity', '0.24');
+                bgContainer.appendChild(pL);
+            });
+
+            // Radial divider tick lines at 0, ±40, ±50, ±55, ±61, ±64
+            const tickAngles = [0, 40, 50, 55, 61, 64, -40, -50, -55, -61, -64];
+            tickAngles.forEach(deg => {
+                const rad = (deg - 90) * Math.PI / 180;
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                line.setAttribute('x1', (cx + rIn * Math.cos(rad)).toFixed(1));
+                line.setAttribute('y1', (cy + rIn * Math.sin(rad)).toFixed(1));
+                line.setAttribute('x2', (cx + rOut * Math.cos(rad)).toFixed(1));
+                line.setAttribute('y2', (cy + rOut * Math.sin(rad)).toFixed(1));
+                line.setAttribute('stroke', Math.abs(deg) === 64 ? '#ff453a' : '#0b0e11');
+                line.setAttribute('stroke-width', deg === 0 || Math.abs(deg) === 64 ? '2' : '1.2');
+                tickContainer.appendChild(line);
+            });
+        }
+
+        // Update MotoGP Gauge dynamically (0° to 90°, turns Red at >= 64°, updates Max Gyro Dots)
+        function updateMotoGPGauge(leanDeg, speedKmh) {
+            const clampedLean = Math.max(-90, Math.min(90, leanDeg));
+            const absLean = Math.abs(clampedLean);
+            const isLeft = clampedLean < 0;
+
+            const leanText = document.getElementById('vaLean');
+            leanText.textContent = Math.round(absLean) + '°';
+            // Starting at 64°, digital text turns bright red
+            leanText.setAttribute('fill', absLean >= 64 ? '#ff2a2a' : '#ffffff');
+
+            document.getElementById('vaSpeed').textContent = speedKmh.toFixed(1);
+
+            const cx = 140, cy = 134, rIn = 76, rOut = 113;
+            const activeContainer = document.getElementById('gaugeActiveSectors');
+            activeContainer.innerHTML = '';
+
+            const zones = [
+                { from: 0,  to: 40, color: '#9ef01a' },
+                { from: 40, to: 50, color: '#fde047' },
+                { from: 50, to: 55, color: '#fb923c' },
+                { from: 55, to: 64, color: '#f97316' },
+                { from: 64, to: 90, color: '#ff1e1e' }
+            ];
+
+            if (absLean > 0.5) {
+                zones.forEach(z => {
+                    if (absLean > z.from) {
+                        const segEnd = Math.min(absLean, z.to);
+                        const d = isLeft
+                            ? createWedgePath(cx, cy, rIn, rOut, -segEnd, -z.from)
+                            : createWedgePath(cx, cy, rIn, rOut, z.from, segEnd);
+                        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                        p.setAttribute('d', d);
+                        p.setAttribute('fill', z.color);
+                        activeContainer.appendChild(p);
+                    }
+                });
+            }
+
+            // Update Pointer Needle Line
+            const pointerRad = (clampedLean - 90) * Math.PI / 180;
+            const ptr = document.getElementById('leanPointerLine');
+            ptr.setAttribute('x2', (cx + (rOut - 2) * Math.cos(pointerRad)).toFixed(1));
+            ptr.setAttribute('y2', (cy + (rOut - 2) * Math.sin(pointerRad)).toFixed(1));
+            ptr.setAttribute('stroke', absLean >= 64 ? '#ff1e1e' : '#ff453a');
+
+            // Update Max Lean Gyro Recorded Dots on Outer Rim (rRim = 120)
+            const rRim = 120;
+            if (maxLeftLean > 1) {
+                const radL = (-Math.min(90, maxLeftLean) - 90) * Math.PI / 180;
+                const lx = (cx + rRim * Math.cos(radL)).toFixed(1);
+                const ly = (cy + rRim * Math.sin(radL)).toFixed(1);
+                document.getElementById('maxLeftDotGroup').style.display = 'block';
+                document.getElementById('maxLeftDot').setAttribute('cx', lx);
+                document.getElementById('maxLeftDot').setAttribute('cy', ly);
+                document.getElementById('maxLeftDotGlow').setAttribute('cx', lx);
+                document.getElementById('maxLeftDotGlow').setAttribute('cy', ly);
+            } else {
+                document.getElementById('maxLeftDotGroup').style.display = 'none';
+            }
+
+            if (maxRightLean > 1) {
+                const radR = (Math.min(90, maxRightLean) - 90) * Math.PI / 180;
+                const rx = (cx + rRim * Math.cos(radR)).toFixed(1);
+                const ry = (cy + rRim * Math.sin(radR)).toFixed(1);
+                document.getElementById('maxRightDotGroup').style.display = 'block';
+                document.getElementById('maxRightDot').setAttribute('cx', rx);
+                document.getElementById('maxRightDot').setAttribute('cy', ry);
+                document.getElementById('maxRightDotGlow').setAttribute('cx', rx);
+                document.getElementById('maxRightDotGlow').setAttribute('cy', ry);
+            } else {
+                document.getElementById('maxRightDotGroup').style.display = 'none';
+            }
+        }
+
+        // Generate default sample ride data (reaches up to 70° so 64°+ Red Zone & Max Gyro Indicator are clearly visible)
+        function generateSampleCsvData() {
+            const rows = [];
+            for (let i = 0; i < 260; i++) {
+                const t = i * 0.1;
+                rows.push({
+                    time: (i * 0.1).toFixed(1),
+                    lat: 3.157900 + Math.sin(t) * 0.0028,
+                    lng: 101.711600 + Math.cos(t) * 0.0038,
+                    speed: Math.abs(Math.sin(t) * 145) + 45,
+                    lean: Math.sin(t * 1.3) * 70,
+                    pitch: Math.cos(t * 2) * 24,
+                    gforce: Math.sin(t * 1.3) * 1.35
+                });
+            }
+            return rows;
+        }
+
+        // Parse uploaded CSV file
+        function handleCsvUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            document.getElementById('loadedFileName').innerText = file.name;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const ok = parseCsvText(e.target.result);
+                if (ok && csvRows.length > 0) {
+                    resetPlaybackState();
+                    applyTelemetryFrame(csvRows[0], 0);
+                } else {
+                    alert("Format CSV tidak sah. Pastikan mempunyai lajur seperti Speed, Lean/Roll, Pitch, Lat, Lng.");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function parseCsvText(text) {
+            if (!text || typeof text !== 'string') return false;
+            const lines = text.trim().split(/?
+/).filter(l => l.trim().length > 0);
+            if (lines.length < 2) return false;
+            const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+            const findCol = (keys) => headers.findIndex(h => keys.some(k => h.includes(k)));
+
+            const idxTime  = findCol(['time', 'timestamp']);
+            const idxLat   = findCol(['lat']);
+            const idxLng   = findCol(['lng', 'lon']);
+            const idxSpeed = findCol(['speed']);
+            const idxLean  = findCol(['lean', 'roll', 'bank']);
+            const idxPitch = findCol(['pitch']);
+            const idxG     = findCol(['gforce', 'g_force', 'accel']);
+
+            const parsed = [];
+            for (let i = 1; i < lines.length; i++) {
+                const cols = lines[i].split(',').map(c => c.trim());
+                if (cols.length < 2) continue;
+                parsed.push({
+                    time: idxTime >= 0 ? cols[idxTime] : (i * 0.1).toFixed(1),
+                    lat: idxLat >= 0 ? parseFloat(cols[idxLat]) || 0 : 0,
+                    lng: idxLng >= 0 ? parseFloat(cols[idxLng]) || 0 : 0,
+                    speed: idxSpeed >= 0 ? parseFloat(cols[idxSpeed]) || 0 : 0,
+                    lean: idxLean >= 0 ? parseFloat(cols[idxLean]) || 0 : 0,
+                    pitch: idxPitch >= 0 ? parseFloat(cols[idxPitch]) || 0 : 0,
+                    gforce: idxG >= 0 ? parseFloat(cols[idxG]) || 0 : 0
+                });
+            }
+            if (parsed.length > 0) {
+                csvRows = parsed;
+                document.getElementById('timelineScrubber').max = csvRows.length - 1;
+                document.getElementById('frameProgress').innerText = `0 / ${csvRows.length}`;
+                return true;
+            }
+            return false;
+        }
+
+        // Option 1: Download CSV in Garmin / Standard Telemetry format
+        function downloadGarminCSV() {
+            const source = csvRows.length > 0 ? csvRows : generateSampleCsvData();
+            let csv = "Time,Latitude,Longitude,Speed_kmh,Lean_Angle_deg,Pitch_deg,G_Force
+";
+            source.forEach((r, idx) => {
+                const t = r.time ?? (idx * 0.1).toFixed(1);
+                csv += `${t},${Number(r.lat).toFixed(6)},${Number(r.lng).toFixed(6)},${Number(r.speed).toFixed(2)},${Number(r.lean).toFixed(2)},${Number(r.pitch).toFixed(2)},${Number(r.gforce).toFixed(2)}
+`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'garmin_telemetry_export.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // Option 2: Simulate Ride Playback from CSV
+        function toggleCsvPlayback() {
+            const btn = document.getElementById('btnSim');
+            if (playbackTimer) {
+                clearInterval(playbackTimer);
+                playbackTimer = null;
+                btn.innerText = '▶ Simulate Ride';
+                btn.classList.remove('running');
+                return;
+            }
+            if (!csvRows || csvRows.length === 0) {
+                csvRows = generateSampleCsvData();
+                document.getElementById('timelineScrubber').max = csvRows.length - 1;
+            }
+            if (playbackIdx >= csvRows.length - 1) {
+                resetPlaybackState();
+            }
+            btn.innerText = '⏹ Stop Simulation';
+            btn.classList.add('running');
+            startPlaybackInterval();
+        }
+
+        function startPlaybackInterval() {
+            if (playbackTimer) clearInterval(playbackTimer);
+            const mult = parseInt(document.getElementById('playbackSpeed').value) || 1;
+            playbackTimer = setInterval(() => {
+                if (playbackIdx >= csvRows.length) {
+                    clearInterval(playbackTimer);
+                    playbackTimer = null;
+                    const btn = document.getElementById('btnSim');
+                    btn.innerText = '▶ Simulate Ride';
+                    btn.classList.remove('running');
+                    return;
+                }
+                applyTelemetryFrame(csvRows[playbackIdx], playbackIdx);
+                document.getElementById('timelineScrubber').value = playbackIdx;
+                document.getElementById('frameProgress').innerText = `${playbackIdx + 1} / ${csvRows.length}`;
+                playbackIdx++;
+            }, Math.max(25, 100 / mult));
+        }
+
+        function updatePlaybackSpeed() {
+            if (playbackTimer) {
+                startPlaybackInterval();
+            }
+        }
+
+        function scrubTimeline(val) {
+            const targetIdx = parseInt(val);
+            if (!csvRows || csvRows.length === 0) return;
+            resetPlaybackState();
+            for (let i = 0; i <= targetIdx; i++) {
+                applyTelemetryFrame(csvRows[i], i);
+            }
+            playbackIdx = targetIdx + 1;
+            document.getElementById('frameProgress').innerText = `${targetIdx + 1} / ${csvRows.length}`;
+        }
+
+        function resetPlaybackState() {
+            playbackIdx = 0;
+            gpsHistory = [];
+            maxLeftLean = 0;
+            maxRightLean = 0;
+            records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
+            histSpeed = Array(50).fill(0);
+            histThrottle = Array(50).fill(0);
+            histBrake = Array(50).fill(0);
+            histG = Array(50).fill(0);
+            document.getElementById('maxLeftText').innerText = '0.0°';
+            document.getElementById('maxRightText').innerText = '0.0°';
+            document.getElementById('vaMaxLeft').innerText = '0.0°';
+            document.getElementById('vaMaxRight').innerText = '0.0°';
+            document.getElementById('sideTopSpeed').innerText = '0.0 km/h';
+            document.getElementById('hudTopSpeed').innerText = '0.0 km/h';
+            document.getElementById('hudMaxBrake').innerText = '0.0°';
+            document.getElementById('hudMaxThrottle').innerText = '0.0°';
+            updateMotoGPGauge(0, 0);
+            if (mapTrackLine) mapTrackLine.setLatLngs([]);
+            if (mapRiderMarker && leafletMap) { leafletMap.removeLayer(mapRiderMarker); mapRiderMarker = null; }
+            Object.values(mapPins).forEach(p => { if (p && leafletMap) leafletMap.removeLayer(p); });
+            mapPins = {};
+        }
+
+        function applyTelemetryFrame(row, frameIndex) {
+            const speed = parseFloat(row.speed || 0);
+            const lean = Math.max(-90, Math.min(90, parseFloat(row.lean || 0)));
+            const pitch = parseFloat(row.pitch || 0);
+            const gforce = parseFloat(row.gforce || 0);
+            const lat = parseFloat(row.lat);
+            const lng = parseFloat(row.lng);
+            const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
+
+            if (lean < 0 && Math.abs(lean) > maxLeftLean) {
+                maxLeftLean = Math.abs(lean);
+                document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
+                document.getElementById('maxLeftText').innerText = maxLeftLean.toFixed(1) + '°';
+            } else if (lean > 0 && lean > maxRightLean) {
+                maxRightLean = lean;
+                document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
+                document.getElementById('maxRightText').innerText = maxRightLean.toFixed(1) + '°';
+            }
+
+            updateMotoGPGauge(lean, speed);
+
+            const sec = frameIndex * 0.1;
+            const m = Math.floor(sec / 60);
+            const s = (sec % 60).toFixed(1).padStart(4, '0');
+            document.getElementById('timerText').innerText = `${String(m).padStart(2, '0')}:${s}`;
+
+            document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
+            document.getElementById('vaGforce').innerText = gforce.toFixed(2) + 'G';
+            document.getElementById('lblChartSpeed').innerText = speed.toFixed(1);
+            document.getElementById('lblChartG').innerText = gforce.toFixed(2) + 'G';
+
+            let brakePct = 0, throttlePct = 0;
+            if (pitch > 0) brakePct = Math.min(100, Math.round((pitch / maxPitch) * 100));
+            else if (pitch < 0) throttlePct = Math.min(100, Math.round((Math.abs(pitch) / maxPitch) * 100));
+
+            document.getElementById('barBrake').style.width = brakePct + '%';
+            document.getElementById('txtBrake').innerText = brakePct + '%';
+            document.getElementById('lblChartBrake').innerText = brakePct + '%';
+            document.getElementById('barThrottle').style.width = throttlePct + '%';
+            document.getElementById('txtThrottle').innerText = throttlePct + '%';
+            document.getElementById('lblChartThrottle').innerText = throttlePct + '%';
+
+            histSpeed.push(speed); histSpeed.shift();
+            histThrottle.push(throttlePct); histThrottle.shift();
+            histBrake.push(brakePct); histBrake.shift();
+            histG.push(gforce); histG.shift();
+            drawSparkline('chartSpeed', histSpeed, '#00d2ff', 0, 200);
+            drawSparkline('chartThrottle', histThrottle, '#34c759', 0, 100);
+            drawSparkline('chartBrake', histBrake, '#ff3b30', 0, 100);
+            drawSparkline('chartG', histG, '#ffcc00', -1.5, 1.5);
+
+            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                const idx = gpsHistory.length;
+                gpsHistory.push({ lat, lng, speed, pitch });
+                document.getElementById('pointCount').innerText = gpsHistory.length;
+
+                if (speed > records.topSpeed.val) {
+                    records.topSpeed = { val: speed, lat, lng, idx };
+                    document.getElementById('hudTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                    document.getElementById('sideTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                }
+                if (pitch > 0 && pitch > records.maxBrake.val) {
+                    records.maxBrake = { val: pitch, lat, lng, idx };
+                    document.getElementById('hudMaxBrake').innerText = '+' + pitch.toFixed(1) + '°';
+                }
+                if (pitch < 0 && Math.abs(pitch) > records.maxThrottle.val) {
+                    records.maxThrottle = { val: Math.abs(pitch), lat, lng, idx };
+                    document.getElementById('hudMaxThrottle').innerText = '-' + Math.abs(pitch).toFixed(1) + '°';
+                }
+                if (activeMode === 'passive') renderPassiveCanvas(); else renderMap();
+            }
+        }
+
+        function drawSparkline(id, arr, color, minV, maxV) {
+            const c = document.getElementById(id), ctx = c.getContext('2d');
+            c.width = c.clientWidth || 150; c.height = c.clientHeight || 70;
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.strokeStyle = '#1f242c'; ctx.lineWidth = 1;
+            [0.25, 0.5, 0.75].forEach(r => { ctx.beginPath(); ctx.moveTo(0, c.height * r); ctx.lineTo(c.width, c.height * r); ctx.stroke(); });
+            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+            arr.forEach((v, i) => {
+                const x = (i / (arr.length - 1)) * c.width;
+                const y = c.height - ((v - minV) / (maxV - minV)) * c.height;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        function initMap() {
+            if (typeof L === 'undefined') return;
+            if (leafletMap) return;
+            const defaultCenter = gpsHistory.length > 0 ? [gpsHistory[0].lat, gpsHistory[0].lng] : [3.157900, 101.711600];
+            leafletMap = L.map('mapView').setView(defaultCenter, 17);
+            streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap', maxZoom: 19
+            });
+            satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; Esri', maxZoom: 19
+            });
+            streetLayer.addTo(leafletMap);
+            mapTrackLine = L.polyline([], { color: '#00d2ff', weight: 4 }).addTo(leafletMap);
+        }
+
+        function setMapLayer(type) {
+            if (!leafletMap) initMap();
+            if (!leafletMap) return;
+            document.getElementById('btnStreet').classList.toggle('active', type === 'street');
+            document.getElementById('btnSat').classList.toggle('active', type === 'satellite');
+            if (type === 'street') {
+                if (leafletMap.hasLayer(satLayer)) leafletMap.removeLayer(satLayer);
+                if (!leafletMap.hasLayer(streetLayer)) streetLayer.addTo(leafletMap);
+            } else {
+                if (leafletMap.hasLayer(streetLayer)) leafletMap.removeLayer(streetLayer);
+                if (!leafletMap.hasLayer(satLayer)) satLayer.addTo(leafletMap);
+            }
+        }
+
+        function setTrackerMode(mode) {
+            activeMode = mode;
+            document.getElementById('btnPassive').classList.toggle('active', mode === 'passive');
+            document.getElementById('btnMap').classList.toggle('active', mode === 'map');
+            document.getElementById('passiveCanvas').style.display = mode === 'passive' ? 'block' : 'none';
+            document.getElementById('mapView').style.display = mode === 'map' ? 'block' : 'none';
+            document.getElementById('mapStyleGroup').style.display = mode === 'map' ? 'flex' : 'none';
+            if (mode === 'passive') {
+                renderPassiveCanvas();
+            } else {
+                initMap();
+                setTimeout(() => {
+                    if (leafletMap) {
+                        leafletMap.invalidateSize(true);
+                        renderMap();
+                    }
+                }, 120);
+            }
+        }
+
+        function renderPassiveCanvas() {
+            const c = document.getElementById('passiveCanvas'), ctx = c.getContext('2d');
+            c.width = c.parentElement.clientWidth || 600; c.height = c.parentElement.clientHeight || 260;
+            ctx.clearRect(0, 0, c.width, c.height);
+            if (gpsHistory.length < 2) return;
+            let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+            gpsHistory.forEach(p => { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); });
+            const pad = 70, dLat = (maxLat - minLat) || 0.0001, dLng = (maxLng - minLng) || 0.0001;
+            const scale = Math.min((c.width - pad * 2) / dLng, (c.height - pad * 2) / dLat);
+            const offX = (c.width - dLng * scale) / 2, offY = (c.height - dLat * scale) / 2;
+            const toXY = (lat, lng) => ({ x: offX + (lng - minLng) * scale, y: c.height - (offY + (lat - minLat) * scale) });
+
+            ctx.beginPath(); ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+            gpsHistory.forEach((p, i) => { const pt = toXY(p.lat, p.lng); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+            ctx.stroke();
+
+            const lastPt = gpsHistory[gpsHistory.length - 1];
+            const curXY = toXY(lastPt.lat, lastPt.lng);
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(curXY.x, curXY.y, 6, 0, Math.PI * 2); ctx.fill();
+
+            const drawTag = (rec, txt, col, dx, dy) => {
+                if (rec.idx === -1) return;
+                const pt = toXY(rec.lat, rec.lng);
+                ctx.fillStyle = col; ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x + dx, pt.y + dy); ctx.stroke();
+                ctx.font = 'bold 11px Segoe UI'; ctx.fillText(txt, pt.x + dx + (dx > 0 ? 5 : -125), pt.y + dy + 4);
+            };
+            drawTag(records.topSpeed, `Top Speed: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 25, -18);
+            drawTag(records.maxBrake, `Max Brake: +${records.maxBrake.val.toFixed(1)}°`, '#ff3b30', -25, 22);
+            drawTag(records.maxThrottle, `Max Throttle: -${records.maxThrottle.val.toFixed(1)}°`, '#34c759', 25, 22);
+        }
+
+        function renderMap() {
+            if (!leafletMap) return;
+            leafletMap.invalidateSize(true);
+            if (gpsHistory.length === 0) return;
+            const coords = gpsHistory.map(p => [p.lat, p.lng]);
+            mapTrackLine.setLatLngs(coords);
+            const lastCoord = coords[coords.length - 1];
+            leafletMap.panTo(lastCoord);
+
+            if (mapRiderMarker) leafletMap.removeLayer(mapRiderMarker);
+            mapRiderMarker = L.circleMarker(lastCoord, { radius: 7, color: '#ffffff', fillColor: '#00d2ff', fillOpacity: 1 }).addTo(leafletMap);
+
+            const pin = (k, rec, txt, col, dir) => {
+                if (rec.idx === -1) return;
+                if (mapPins[k]) leafletMap.removeLayer(mapPins[k]);
+                mapPins[k] = L.circleMarker([rec.lat, rec.lng], { radius: 6, color: col, fillColor: col, fillOpacity: 1 }).addTo(leafletMap).bindTooltip(txt, { permanent: true, direction: dir, className: 'gps-callout-label' });
+            };
+            pin('speed', records.topSpeed, `⚡ Top: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 'right');
+            pin('brake', records.maxBrake, `🛑 Brake: +${records.maxBrake.val.toFixed(1)}°`, '#ff3b30', 'left');
+            pin('throttle', records.maxThrottle, `🚀 Throttle: -${records.maxThrottle.val.toFixed(1)}°`, '#34c759', 'bottom');
+        }
+
+        window.onload = () => {
+            initMotoGPGaugeScale();
+            updateMotoGPGauge(0, 0);
+            let loadedFromStorage = false;
+            try {
+                const savedCsv = localStorage.getItem('esp32_last_sd_csv');
+                if (savedCsv && savedCsv.trim().length > 10) {
+                    loadedFromStorage = parseCsvText(savedCsv);
+                    if (loadedFromStorage) {
+                        document.getElementById('loadedFileName').innerText = 'ESP32_SD_Cache.csv';
+                    }
+                }
+            } catch (e) {}
+
+            if (!loadedFromStorage) {
+                csvRows = generateSampleCsvData();
+                document.getElementById('timelineScrubber').max = csvRows.length - 1;
+                document.getElementById('frameProgress').innerText = `0 / ${csvRows.length}`;
+            }
+        };
+        window.addEventListener('resize', () => {
+            if (activeMode === 'passive') renderPassiveCanvas();
+            else if (leafletMap) leafletMap.invalidateSize(true);
+        });
+    </script>
+</body>
+</html>
