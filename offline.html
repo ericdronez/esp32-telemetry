@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Offline System - ESP32-C3 Telemetry Replay & CSV Export</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com" />
+    <script src="https://unpkg.com"></script>
     <style>
         :root {
             --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
@@ -89,22 +89,17 @@
 <body>
     <div class="top-bar">
         <div style="display:flex; align-items:center; gap:12px;">
-            <a href="indextest.html" class="btn-back">← Live Telemetry</a>
+            <a href="index.html" class="btn-back">← Live Telemetry</a>
             <span style="font-weight:800; color:var(--accent-blue); letter-spacing:0.5px;">OFFLINE SYSTEM — TELEMETRY ANALYZER & SIMULATOR</span>
         </div>
         <div>System Clock : <span id="netClock">--:--:--</span></div>
     </div>
 
     <div class="offline-bar">
-        <!-- Option 1: Download CSV for Garmin / External Telemetry -->
         <button class="btn-download" onclick="downloadGarminCSV()">⬇ Download .CSV (Garmin / Telemetry)</button>
-
-        <!-- Option 2: Upload CSV to Simulate Ride -->
         <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="handleCsvUpload(event)">
         <button class="btn-upload" onclick="document.getElementById('csvFileInput').click()">⬆ Upload .CSV File</button>
-
         <span class="file-badge" id="loadedFileName">No CSV Loaded (Sample Ready)</span>
-
         <button class="btn-sim" id="btnSim" onclick="toggleCsvPlayback()">▶ Simulate Ride</button>
 
         <label>Speed:</label>
@@ -126,20 +121,12 @@
     </div>
 
     <div class="main-layout">
-        <!-- Sidebar: Connection & Lap Times removed, Session Data moved to top -->
         <div class="sidebar">
             <div class="card">
                 <div class="card-header">SESSION DATA — OFFLINE LOG</div>
                 <div class="stat-row"><span>Device:</span><span class="stat-val">XIAO ESP32-C3 (SD)</span></div>
                 <div class="stat-row"><span>Mode:</span><span class="stat-val" style="color:var(--accent-green);" id="sessionMode">CSV Replay</span></div>
                 <div class="stat-row"><span>Replay Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
-                <div class="stat-row"><span>Max Left Lean:</span><span class="stat-val" style="color:var(--accent-blue)" id="maxLeftText">0.0°</span></div>
-                <div class="stat-row"><span>Max Right Lean:</span><span class="stat-val" style="color:var(--accent-red)" id="maxRightText">0.0°</span></div>
-                <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sideTopSpeed">0.0 km/h</span></div>
-                <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
-            </div>
-        </div>
-
         <div class="right-column">
             <div class="charts-grid">
                 <div class="chart-card"><div class="chart-header"><span>SPEED (km/h)</span><span id="lblChartSpeed" style="color:var(--accent-blue)">0.0</span></div><canvas id="chartSpeed" class="chart-canvas"></canvas></div>
@@ -258,62 +245,30 @@
         let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
         let streetLayer = null, satLayer = null;
 
-        // Render MotoGP Segmented Color Arcs around the gauge (cx=95, cy=92)
-        // Updated: 0° to 90° range (Left & Right), Red bar active from 64° to 90°
+        // Render MotoGP Segmented Color Arcs around the gauge (0° to 90°, Red active at 64°–90°)
         function updateMotoGPGauge(leanDeg, speedKmh) {
             const absLean = Math.min(90, Math.abs(leanDeg));
-            document.getElementById('vaLean').textContent = Math.round(absLean) + '°';
+            const leanTextEl = document.getElementById('vaLean');
+            leanTextEl.textContent = Math.round(absLean) + '°';
+            leanTextEl.setAttribute('fill', absLean >= 64 ? '#ff1e1e' : '#ffffff');
             document.getElementById('vaSpeed').textContent = Math.round(speedKmh);
 
             const segContainer = document.getElementById('gaugeSegments');
             segContainer.innerHTML = '';
 
-            // 5 base blocks covering 0° to 64° + 1 extended red block covering 64° to 90°
             const segmentColors = ['#18a838', '#8ea818', '#b88614', '#b85010', '#a81c14', '#ff1e1e'];
             const totalBlocks = 6;
             const isLeft = leanDeg < 0;
 
             const cx = 95, cy = 92, rInner = 54, rOuter = 69;
-            const baseStepDeg = 64 / 5; // 12.8° per block for first 5 blocks (0° to 64°)
+            const baseStepDeg = 64 / 5;
             const gapDeg = 1.4;
 
             for (let i = 0; i < totalBlocks; i++) {
                 let startOffset, endOffset, isLit;
 
                 if (i < 5) {
-                    // Blocks 0-4: 0° to 64°
-                    startOffset = i * baseStepDeg + gapDeg / 2;
-                    endOffset = (i + 1) * baseStepDeg - gapDeg / 2;
-                    const blockThreshold = (i / 5) * 64;
-                    isLit = absLean > 1 && absLean > blockThreshold;
-                } else {
-                    // Block 5 (Red Extension): 64° to 90°
-                    startOffset = 64 + gapDeg / 2;
-                    endOffset = 90 - gapDeg / 2;
-                    isLit = absLean >= 64;
-                }
-
-                const a1 = isLeft ? (-90 - endOffset) : (-90 + startOffset);
-                const a2 = isLeft ? (-90 - startOffset) : (-90 + endOffset);
-
-                const rad1 = a1 * Math.PI / 180;
-                const rad2 = a2 * Math.PI / 180;
-
-                const x1Out = cx + rOuter * Math.cos(rad1), y1Out = cy + rOuter * Math.sin(rad1);
-                const x2Out = cx + rOuter * Math.cos(rad2), y2Out = cy + rOuter * Math.sin(rad2);
-                const x2In  = cx + rInner * Math.cos(rad2), y2In  = cy + rInner * Math.sin(rad2);
-                const x1In  = cx + rInner * Math.cos(rad1), y1In  = cy + rInner * Math.sin(rad1);
-
-                const pathData = `M ${x1Out.toFixed(1)} ${y1Out.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${x2Out.toFixed(1)} ${y2Out.toFixed(1)} L ${x2In.toFixed(1)} ${y2In.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${x1In.toFixed(1)} ${y1In.toFixed(1)} Z`;
-
-                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                path.setAttribute('d', pathData);
-                path.setAttribute('fill', isLit ? segmentColors[i] : '#14181f');
-                segContainer.appendChild(path);
-            }
-        }
-
-        // Generate default sample ride data so Simulate Ride works immediately or with uploaded CSV
+        // Generate default sample ride data (reaches up to 72° to showcase the 64°-90° red zone)
         function generateSampleCsvData() {
             const rows = [];
             for (let i = 0; i < 250; i++) {
@@ -323,9 +278,9 @@
                     lat: 3.157900 + Math.sin(t) * 0.0028,
                     lng: 101.711600 + Math.cos(t) * 0.0038,
                     speed: Math.abs(Math.sin(t) * 135) + 42,
-                    lean: Math.sin(t * 1.4) * 51,
+                    lean: Math.sin(t * 1.4) * 72,
                     pitch: Math.cos(t * 2) * 24,
-                    gforce: Math.sin(t * 1.4) * 1.15
+                    gforce: Math.sin(t * 1.4) * 1.25
                 });
             }
             return rows;
@@ -514,82 +469,6 @@
             drawSparkline('chartSpeed', histSpeed, '#00d2ff', 0, 200);
             drawSparkline('chartThrottle', histThrottle, '#34c759', 0, 100);
             drawSparkline('chartBrake', histBrake, '#ff3b30', 0, 100);
-            drawSparkline('chartG', histG, '#ffcc00', -1.5, 1.5);
-
-            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-                const idx = gpsHistory.length;
-                gpsHistory.push({ lat, lng, speed, pitch });
-                document.getElementById('pointCount').innerText = gpsHistory.length;
-
-                if (speed > records.topSpeed.val) {
-                    records.topSpeed = { val: speed, lat, lng, idx };
-                    document.getElementById('hudTopSpeed').innerText = speed.toFixed(1) + ' km/h';
-                    document.getElementById('sideTopSpeed').innerText = speed.toFixed(1) + ' km/h';
-                }
-                if (pitch > 0 && pitch > records.maxBrake.val) {
-                    records.maxBrake = { val: pitch, lat, lng, idx };
-                    document.getElementById('hudMaxBrake').innerText = '+' + pitch.toFixed(1) + '°';
-                }
-                if (pitch < 0 && Math.abs(pitch) > records.maxThrottle.val) {
-                    records.maxThrottle = { val: Math.abs(pitch), lat, lng, idx };
-                    document.getElementById('hudMaxThrottle').innerText = '-' + Math.abs(pitch).toFixed(1) + '°';
-                }
-                if (activeMode === 'passive') renderPassiveCanvas(); else renderMap();
-            }
-        }
-
-        function drawSparkline(id, arr, color, minV, maxV) {
-            const c = document.getElementById(id), ctx = c.getContext('2d');
-            c.width = c.clientWidth; c.height = c.clientHeight;
-            ctx.clearRect(0, 0, c.width, c.height);
-            ctx.strokeStyle = '#1f242c'; ctx.lineWidth = 1;
-            [0.25, 0.5, 0.75].forEach(r => { ctx.beginPath(); ctx.moveTo(0, c.height * r); ctx.lineTo(c.width, c.height * r); ctx.stroke(); });
-            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.8;
-            arr.forEach((v, i) => {
-                const x = (i / (arr.length - 1)) * c.width;
-                const y = c.height - ((v - minV) / (maxV - minV)) * c.height;
-                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-            });
-            ctx.stroke();
-        }
-
-        function initMap() {
-            if (leafletMap) return;
-            leafletMap = L.map('mapView').setView([3.157900, 101.711600], 17);
-            streetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-                attribution: '&copy; Esri', maxZoom: 19
-            });
-            satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                attribution: '&copy; Esri', maxZoom: 19
-            });
-            streetLayer.addTo(leafletMap);
-            mapTrackLine = L.polyline([], { color: '#00d2ff', weight: 4 }).addTo(leafletMap);
-        }
-
-        function setMapLayer(type) {
-            if (!leafletMap) initMap();
-            document.getElementById('btnStreet').classList.toggle('active', type === 'street');
-            document.getElementById('btnSat').classList.toggle('active', type === 'satellite');
-            if (type === 'street') {
-                if (leafletMap.hasLayer(satLayer)) leafletMap.removeLayer(satLayer);
-                if (!leafletMap.hasLayer(streetLayer)) streetLayer.addTo(leafletMap);
-            } else {
-                if (leafletMap.hasLayer(streetLayer)) leafletMap.removeLayer(streetLayer);
-                if (!leafletMap.hasLayer(satLayer)) satLayer.addTo(leafletMap);
-            }
-        }
-
-        function setTrackerMode(mode) {
-            activeMode = mode;
-            document.getElementById('btnPassive').classList.toggle('active', mode === 'passive');
-            document.getElementById('btnMap').classList.toggle('active', mode === 'map');
-            document.getElementById('passiveCanvas').style.display = mode === 'passive' ? 'block' : 'none';
-            document.getElementById('mapView').style.display = mode === 'map' ? 'block' : 'none';
-            document.getElementById('mapStyleGroup').style.display = mode === 'map' ? 'flex' : 'none';
-            if (mode === 'passive') renderPassiveCanvas();
-            else { initMap(); setTimeout(() => { leafletMap.invalidateSize(); renderMap(); }, 100); }
-        }
-
         function renderPassiveCanvas() {
             const c = document.getElementById('passiveCanvas'), ctx = c.getContext('2d');
             c.width = c.parentElement.clientWidth; c.height = c.parentElement.clientHeight;
