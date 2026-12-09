@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
     <script src="./paho-mqtt-min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
@@ -270,10 +269,7 @@
                 alert("Pustaka peta (Leaflet) gagal dimuatkan. Sila pastikan sambungan internet aktif.");
                 return;
             }
-            const defaultCenter = gpsHistory.length > 0
-                ? [gpsHistory[gpsHistory.length - 1].lat, gpsHistory[gpsHistory.length - 1].lng]
-                : [3.157900, 101.711600];
-            leafletMap = L.map('mapView').setView(defaultCenter, 17);
+            leafletMap = L.map('mapView').setView([3.157900, 101.711600], 17);
             streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
                 attribution: '&copy; OpenStreetMap &copy; CARTO',
                 subdomains: 'abcd',
@@ -321,176 +317,78 @@
             }
         }
 
-        function parseBrokerUrl(rawUrl) {
-            let clean = rawUrl.trim();
-            if (!/^wss?:\/\//i.test(clean)) {
-                clean = 'wss://' + clean;
-            }
-            const u = new URL(clean);
-            const isSSL = u.protocol === 'wss:';
-            const port = u.port ? parseInt(u.port, 10) : (isSSL ? 8084 : 8083);
-            const path = (u.pathname && u.pathname !== '/') ? u.pathname : '/mqtt';
-            const fullUrl = `${u.protocol}//${u.hostname}:${port}${path}`;
-            return { hostname: u.hostname, port, path, isSSL, fullUrl };
-        }
-
         function saveAndConnect() {
-            const rawHost = document.getElementById('emqxHost').value.trim();
+            const host = document.getElementById('emqxHost').value.trim();
             const username = document.getElementById('emqxUser').value.trim();
             const password = document.getElementById('emqxPass').value.trim();
             const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
 
-            localStorage.setItem('emqx_host', rawHost);
+            localStorage.setItem('emqx_host', host);
             localStorage.setItem('emqx_user', username);
             localStorage.setItem('emqx_topic', topic);
 
-            if (!rawHost) {
+            if (!host || !/^wss?:\/\//i.test(host)) {
                 document.getElementById('mqttStatus').innerText = '🟡 Masukkan Broker WSS EMQX';
                 document.getElementById('mqttStatus').style.color = '#ffcc00';
                 document.getElementById('connState').innerText = 'Not configured';
                 return;
             }
-
-            let broker;
-            try {
-                broker = parseBrokerUrl(rawHost);
-                document.getElementById('emqxHost').value = broker.fullUrl;
-                localStorage.setItem('emqx_host', broker.fullUrl);
-            } catch (e) {
-                document.getElementById('mqttStatus').innerText = '🔴 Format URL WSS Salah';
-                document.getElementById('mqttStatus').style.color = '#ff3b30';
-                document.getElementById('connState').innerText = 'Invalid URL';
-                return;
-            }
-
-            if (typeof Paho === 'undefined' && typeof mqtt === 'undefined') {
-                document.getElementById('mqttStatus').innerText = '🔴 Pustaka MQTT Gagal Dimuatkan';
-                document.getElementById('mqttStatus').style.color = '#ff3b30';
-                document.getElementById('connState').innerText = 'Library Missing';
+            if (typeof mqtt === 'undefined') {
+                document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
+                document.getElementById('connState').innerText = 'Offline Mode';
                 return;
             }
 
             if (mqttClient) {
-                try {
-                    if (typeof mqttClient.disconnect === 'function' && mqttClient.isConnected && mqttClient.isConnected()) {
-                        mqttClient.disconnect();
-                    } else if (typeof mqttClient.end === 'function') {
-                        mqttClient.end(true);
-                    }
-                } catch (e) {}
-                mqttClient = null;
+                try { mqttClient.end(true); } catch (e) {}
             }
-
-            document.getElementById('mqttStatus').innerText = '🟡 Connecting to ' + broker.hostname + '...';
+            document.getElementById('mqttStatus').innerText = '🟡 Connecting...';
             document.getElementById('mqttStatus').style.color = '#ffcc00';
-            document.getElementById('connState').innerText = 'Connecting...';
-            document.getElementById('connState').style.color = '#ffcc00';
 
             try {
-                if (typeof Paho !== 'undefined') {
-                    const clientId = 'dash_test_' + Math.random().toString(16).substr(2, 6);
-                    mqttClient = new Paho.Client(broker.hostname, broker.port, broker.path, clientId);
-                    mqttClient.onConnectionLost = (resp) => {
-                        const msg = (resp && resp.errorMessage) ? resp.errorMessage : 'Connection Lost';
-                        document.getElementById('mqttStatus').innerText = '🔴 Disconnected: ' + msg;
-                        document.getElementById('mqttStatus').style.color = '#ff3b30';
-                        document.getElementById('connState').innerText = 'Disconnected';
-                        document.getElementById('connState').style.color = '#ff3b30';
-                    };
-                    mqttClient.onMessageArrived = (message) => {
-                        const t = message.destinationName;
-                        const str = message.payloadString || '';
-                        bytesReceivedSec += str.length;
-                        if (t.endsWith('/sd_data')) {
-                            if (str === 'EOF') {
-                                if (sdBuffer.startsWith('ERROR:')) {
-                                    alert('ESP32 tidak dapat membaca log MicroSD: ' + sdBuffer.trim());
-                                } else if (sdBuffer.trim()) {
-                                    triggerCsvDownload(sdBuffer, 'esp32_sd_telemetry.csv');
-                                    localStorage.setItem('esp32_last_sd_csv', sdBuffer);
-                                } else {
-                                    alert('Tiada data CSV diterima daripada MicroSD.');
-                                }
-                                sdBuffer = '';
+                mqttClient = mqtt.connect(host, {
+                    username: username || undefined,
+                    password: password || undefined,
+                    clientId: 'dash_test_' + Math.random().toString(16).substr(2, 6),
+                    reconnectPeriod: 5000
+                });
+                mqttClient.on('connect', () => {
+                    document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
+                    document.getElementById('mqttStatus').style.color = '#34c759';
+                    document.getElementById('connState').innerText = 'Connected';
+                    document.getElementById('connState').style.color = '#34c759';
+                    mqttClient.subscribe(topic);
+                    mqttClient.subscribe(topic + '/sd_data');
+                });
+                mqttClient.on('error', () => {
+                    document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
+                    document.getElementById('mqttStatus').style.color = '#ff3b30';
+                    document.getElementById('connState').innerText = 'Error';
+                    document.getElementById('connState').style.color = '#ff3b30';
+                });
+                mqttClient.on('message', (t, msg) => {
+                    bytesReceivedSec += msg.length;
+                    const str = msg.toString();
+                    if (t.endsWith('/sd_data')) {
+                        if (str === 'EOF') {
+                            if (sdBuffer.startsWith('ERROR:')) {
+                                alert('ESP32 tidak dapat membaca log MicroSD: ' + sdBuffer.trim());
+                            } else if (sdBuffer.trim()) {
+                                triggerCsvDownload(sdBuffer, 'esp32_sd_telemetry.csv');
+                                localStorage.setItem('esp32_last_sd_csv', sdBuffer);
                             } else {
-                                sdBuffer += str + '\n';
+                                alert('Tiada data CSV diterima daripada MicroSD.');
                             }
-                            return;
+                            sdBuffer = '';
+                        } else {
+                            sdBuffer += str + '\n';
                         }
-                        try { processTelemetry(JSON.parse(str)); } catch (e) {}
-                    };
-                    const connectOpts = {
-                        useSSL: broker.isSSL,
-                        timeout: 10,
-                        reconnect: true,
-                        mqttVersion: 4,
-                        onSuccess: () => {
-                            document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
-                            document.getElementById('mqttStatus').style.color = '#34c759';
-                            document.getElementById('connState').innerText = 'Connected';
-                            document.getElementById('connState').style.color = '#34c759';
-                            mqttClient.subscribe(topic);
-                            mqttClient.subscribe(topic + '/sd_data');
-                        },
-                        onFailure: (err) => {
-                            const reason = (err && err.errorMessage) ? err.errorMessage : 'Auth / Port / SSL Failed';
-                            document.getElementById('mqttStatus').innerText = '🔴 Gagal: ' + reason;
-                            document.getElementById('mqttStatus').style.color = '#ff3b30';
-                            document.getElementById('connState').innerText = 'Failed';
-                            document.getElementById('connState').style.color = '#ff3b30';
-                        }
-                    };
-                    if (username) connectOpts.userName = username;
-                    if (password) connectOpts.password = password;
-                    mqttClient.connect(connectOpts);
-                } else {
-                    mqttClient = mqtt.connect(broker.fullUrl, {
-                        username: username || undefined,
-                        password: password || undefined,
-                        clientId: 'dash_test_' + Math.random().toString(16).substr(2, 6),
-                        reconnectPeriod: 5000
-                    });
-                    mqttClient.on('connect', () => {
-                        document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
-                        document.getElementById('mqttStatus').style.color = '#34c759';
-                        document.getElementById('connState').innerText = 'Connected';
-                        document.getElementById('connState').style.color = '#34c759';
-                        mqttClient.subscribe(topic);
-                        mqttClient.subscribe(topic + '/sd_data');
-                    });
-                    mqttClient.on('error', (err) => {
-                        document.getElementById('mqttStatus').innerText = '🔴 Gagal: ' + (err.message || 'Connection Error');
-                        document.getElementById('mqttStatus').style.color = '#ff3b30';
-                        document.getElementById('connState').innerText = 'Error';
-                        document.getElementById('connState').style.color = '#ff3b30';
-                    });
-                    mqttClient.on('message', (t, msg) => {
-                        bytesReceivedSec += msg.length;
-                        const str = msg.toString();
-                        if (t.endsWith('/sd_data')) {
-                            if (str === 'EOF') {
-                                if (sdBuffer.startsWith('ERROR:')) {
-                                    alert('ESP32 tidak dapat membaca log MicroSD: ' + sdBuffer.trim());
-                                } else if (sdBuffer.trim()) {
-                                    triggerCsvDownload(sdBuffer, 'esp32_sd_telemetry.csv');
-                                    localStorage.setItem('esp32_last_sd_csv', sdBuffer);
-                                } else {
-                                    alert('Tiada data CSV diterima daripada MicroSD.');
-                                }
-                                sdBuffer = '';
-                            } else {
-                                sdBuffer += str + '\n';
-                            }
-                            return;
-                        }
-                        try { processTelemetry(JSON.parse(str)); } catch (e) {}
-                    });
-                }
+                        return;
+                    }
+                    try { processTelemetry(JSON.parse(str)); } catch (e) {}
+                });
             } catch (err) {
-                document.getElementById('mqttStatus').innerText = '🔴 Ralat: ' + err.message;
-                document.getElementById('mqttStatus').style.color = '#ff3b30';
-                document.getElementById('connState').innerText = 'Error';
-                document.getElementById('connState').style.color = '#ff3b30';
+                console.warn("MQTT init skipped:", err);
             }
         }
 
@@ -510,18 +408,9 @@
 
         function requestSdDownload() {
             const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
-            const isPahoConnected = mqttClient && typeof mqttClient.isConnected === 'function' && mqttClient.isConnected();
-            const isMqttJsConnected = mqttClient && mqttClient.connected;
-            if (isPahoConnected || isMqttJsConnected) {
+            if (mqttClient && mqttClient.connected) {
                 sdBuffer = '';
-                const payload = JSON.stringify({ cmd: 'get_sd_csv' });
-                if (isPahoConnected) {
-                    const message = new Paho.Message(payload);
-                    message.destinationName = topic + '/cmd';
-                    mqttClient.send(message);
-                } else {
-                    mqttClient.publish(topic + '/cmd', payload);
-                }
+                mqttClient.publish(topic + '/cmd', JSON.stringify({ cmd: 'get_sd_csv' }));
                 document.getElementById('mqttStatus').innerText = '🟡 Meminta CSV daripada MicroSD...';
                 return;
             }
@@ -597,34 +486,19 @@
         }
 
         function processTelemetry(data) {
-            const wifiName = data.ssid ?? data.wifi_ssid ?? data.wifi ?? data.ap ?? data.network ?? (data.wifi && data.wifi.ssid);
-            if (wifiName !== undefined && wifiName !== null && String(wifiName).trim() !== '') {
-                document.getElementById('wifiSsid').innerText = String(wifiName);
-            }
+            if (data.ssid) document.getElementById('wifiSsid').innerText = data.ssid;
             if (data.up_kbps !== undefined) document.getElementById('txSpeed').innerText = parseFloat(data.up_kbps).toFixed(2) + ' KB/s';
             if (data.ping !== undefined) document.getElementById('pingVal').innerText = data.ping + ' ms / TTL=116';
+            if (data.esp_time || data.time) document.getElementById('espSysTime').innerText = data.esp_time || data.time;
 
-            const espTimeVal = data.esp_time ?? data.espTime ?? data.sys_time ?? data.system_time ?? data.rtc_time ?? data.gps_time ?? data.datetime ?? data.timestamp ?? data.time;
-            if (espTimeVal !== undefined && espTimeVal !== null && String(espTimeVal).trim() !== '') {
-                let formattedEspTime = String(espTimeVal);
-                if (typeof espTimeVal === 'number' && espTimeVal > 1000000000) {
-                    const ms = espTimeVal > 1e12 ? espTimeVal : espTimeVal * 1000;
-                    formattedEspTime = new Date(ms).toLocaleString('en-GB');
-                }
-                document.getElementById('espSysTime').innerText = formattedEspTime;
-            }
-
-            const speed = parseFloat(data.speed ?? data.spd ?? data.vel ?? 0);
-            const lean = parseFloat(data.roll ?? data.lean ?? data.angle ?? 0);
+            const speed = parseFloat(data.speed ?? 0);
+            const lean = parseFloat(data.roll ?? data.lean ?? 0);
             const pitch = parseFloat(data.pitch ?? 0);
             const latG = parseFloat(data.latG ?? 0);
             const lonG = parseFloat(data.lonG ?? 0);
-            const gforce = parseFloat(data.gforce ?? data.g ?? Math.hypot(latG, lonG));
-
-            const rawLat = data.lat ?? data.latitude ?? (data.gps && (data.gps.lat ?? data.gps.latitude));
-            const rawLng = data.lng ?? data.lon ?? data.long ?? data.longitude ?? (data.gps && (data.gps.lng ?? data.gps.lon ?? data.gps.longitude));
-            const lat = (data.gps_valid === false) ? NaN : parseFloat(rawLat);
-            const lng = (data.gps_valid === false) ? NaN : parseFloat(rawLng);
+            const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG));
+            const lat = (data.gps_valid === false) ? NaN : parseFloat(data.lat);
+            const lng = (data.gps_valid === false) ? NaN : parseFloat(data.lng ?? data.lon);
             const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
 
             updateMotoGPGauge(lean, speed);
@@ -672,7 +546,7 @@
             drawSparkline('chartBrake', histBrake, '#ff3b30', 0, 100);
             drawSparkline('chartG', histG, '#ffcc00', -1.5, 1.5);
 
-            if (!isNaN(lat) && !isNaN(lng) && Math.abs(lat) > 0.0001 && Math.abs(lng) > 0.0001 && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
                 const idx = gpsHistory.length;
                 gpsHistory.push({ lat, lng, speed, pitch, lean, gforce });
                 document.getElementById('pointCount').innerText = gpsHistory.length;
@@ -719,8 +593,7 @@
             c.width = c.parentElement.clientWidth || 600;
             c.height = c.parentElement.clientHeight || 300;
             ctx.clearRect(0, 0, c.width, c.height);
-            if (gpsHistory.length === 0) return;
-
+            if (gpsHistory.length < 2) return;
             let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
             gpsHistory.forEach(p => { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); });
             const pad = 70, dLat = (maxLat - minLat) || 0.0001, dLng = (maxLng - minLng) || 0.0001;
@@ -728,11 +601,9 @@
             const offX = (c.width - dLng * scale) / 2, offY = (c.height - dLat * scale) / 2;
             const toXY = (lat, lng) => ({ x: offX + (lng - minLng) * scale, y: c.height - (offY + (lat - minLat) * scale) });
 
-            if (gpsHistory.length >= 2) {
-                ctx.beginPath(); ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
-                gpsHistory.forEach((p, i) => { const pt = toXY(p.lat, p.lng); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
-                ctx.stroke();
-            }
+            ctx.beginPath(); ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+            gpsHistory.forEach((p, i) => { const pt = toXY(p.lat, p.lng); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+            ctx.stroke();
 
             const lastPt = gpsHistory[gpsHistory.length - 1];
             const curXY = toXY(lastPt.lat, lastPt.lng);
