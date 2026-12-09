@@ -6,7 +6,6 @@
     <title>Offline System - ESP32-C3 Telemetry Replay & CSV Export</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
         :root {
             --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
@@ -20,10 +19,8 @@
         .btn-back { background: #21262d; color: var(--text-main); border: 1px solid var(--border-color); padding: 4px 12px; border-radius: 4px; text-decoration: none; font-weight: 700; font-size: 11px; }
         .btn-back:hover { background: #30363d; }
 
-        /* Offline Action Bar (Download & Upload CSV + Simulate Ride) */
+        /* Offline Action Bar (Upload CSV + Simulate Ride) */
         .offline-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #181d23; padding: 8px 16px; border-bottom: 1px solid var(--border-color); }
-        .btn-download { background: #1f6feb; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; display: flex; align-items: center; gap: 5px; }
-        .btn-download:hover { background: #388bfd; }
         .btn-upload { background: #8957e5; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; display: flex; align-items: center; gap: 5px; }
         .btn-upload:hover { background: #a371f7; }
         .btn-sim { background: #2ea043; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; }
@@ -37,6 +34,8 @@
         .card-header { font-size: 11px; font-weight: 700; color: var(--accent-blue); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px; }
         .stat-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
         .stat-val { font-weight: 700; font-family: 'Consolas', monospace; }
+        .btn-reset-gyro { background: #30363d; color: var(--accent-yellow); border: 1px solid var(--border-color); border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer; margin-left: 8px; }
+        .btn-reset-gyro:hover { background: #484f58; }
         .right-column { display: flex; flex-direction: column; gap: 10px; }
 
         /* Top 4 Telemetry Charts */
@@ -131,7 +130,6 @@
     </div>
 
     <div class="offline-bar">
-        <button class="btn-download" onclick="downloadGarminCSV()">⬇ Download .CSV (Garmin / Telemetry)</button>
         <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="handleCsvUpload(event)">
         <button class="btn-upload" onclick="document.getElementById('csvFileInput').click()">⬆ Upload .CSV File</button>
         <span class="file-badge" id="loadedFileName">No CSV Loaded (Sample Ready)</span>
@@ -164,7 +162,7 @@
                 <div class="stat-row"><span>Replay Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
                 <div class="stat-row"><span>Max Left Lean:</span><span class="stat-val" style="color:var(--accent-blue)" id="maxLeftText">0.0°</span></div>
                 <div class="stat-row"><span>Max Right Lean:</span><span class="stat-val" style="color:var(--accent-red)" id="maxRightText">0.0°</span></div>
-                <div class="stat-row"><span>Max Gyro Level:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sessionMaxGyroLevel">0° UPRIGHT</span></div>
+                <div class="stat-row"><span>Max Gyro Level:</span><span style="display:flex; align-items:center;"><span class="stat-val" style="color:var(--accent-yellow)" id="sessionMaxGyroLevel">0° UPRIGHT</span><button class="btn-reset-gyro" type="button" onclick="resetMaxGyroLevel()">↺ Reset</button></span></div>
                 <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sideTopSpeed">0.0 km/h</span></div>
                 <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
             </div>
@@ -601,115 +599,6 @@
             }
         }
 
-        // Download CSV sebenar daripada MicroSD melalui MQTT.
-        const MQTT_WS_URL = 'wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt';
-        const MQTT_USER = 'drone_ride';
-        const MQTT_PASS = '010985';
-        const MQTT_CMD_TOPIC = 'telemetry_ride/cmd';
-        const MQTT_SD_TOPIC = 'telemetry_ride/sd_data';
-        let sdMqttClient = null;
-        let sdCsvLines = [];
-        let sdCsvReceiving = false;
-        let sdCsvTimeout = null;
-
-        function initSdMqtt() {
-            if (typeof mqtt === 'undefined') {
-                console.error('[SD CSV] MQTT.js tidak dapat dimuat.');
-                return;
-            }
-            sdMqttClient = mqtt.connect(MQTT_WS_URL, {
-                username: MQTT_USER,
-                password: MQTT_PASS,
-                clientId: 'offline_dashboard_' + Math.random().toString(16).slice(2, 10),
-                clean: true,
-                connectTimeout: 10000,
-                reconnectPeriod: 3000
-            });
-
-            sdMqttClient.on('connect', () => {
-                console.log('[SD CSV] MQTT bersambung.');
-                sdMqttClient.subscribe(MQTT_SD_TOPIC, { qos: 0 }, (err) => {
-                    if (err) console.error('[SD CSV] Gagal subscribe:', err);
-                });
-            });
-
-            sdMqttClient.on('message', (topic, message) => {
-                if (topic !== MQTT_SD_TOPIC || !sdCsvReceiving) return;
-                const line = message.toString().trim();
-
-                if (line === 'EOF') {
-                    clearTimeout(sdCsvTimeout);
-                    sdCsvReceiving = false;
-                    if (sdCsvLines.length > 1) {
-                        const csvText = sdCsvLines.join('\n') + '\n';
-                        parseCsvText(csvText);
-                        document.getElementById('loadedFileName').innerText = 'MicroSD: ride log';
-                        downloadCsvText(csvText, 'ride_sd_export.csv');
-                        console.log('[SD CSV] Muat turun selesai. Baris:', sdCsvLines.length);
-                    } else {
-                        alert('Fail CSV pada MicroSD kosong atau tiada data diterima.');
-                    }
-                    sdCsvLines = [];
-                    return;
-                }
-
-                if (line.startsWith('ERROR:')) {
-                    clearTimeout(sdCsvTimeout);
-                    sdCsvReceiving = false;
-                    sdCsvLines = [];
-                    alert('Ralat MicroSD: ' + line);
-                    return;
-                }
-
-                sdCsvLines.push(line);
-            });
-
-            sdMqttClient.on('error', (err) => console.error('[SD CSV] MQTT:', err));
-        }
-
-        function downloadCsvText(csvText, filename) {
-            const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-
-        function downloadGarminCSV() {
-            if (!sdMqttClient || !sdMqttClient.connected) {
-                alert('MQTT belum bersambung ke EMQX Cloud. Sila tunggu sambungan dan cuba lagi.');
-                return;
-            }
-            if (sdCsvReceiving) {
-                alert('Muat turun CSV MicroSD sedang berjalan. Sila tunggu.');
-                return;
-            }
-
-            sdCsvLines = [];
-            sdCsvReceiving = true;
-            sdMqttClient.publish(MQTT_CMD_TOPIC, 'get_sd_csv', { qos: 0 }, (err) => {
-                if (err) {
-                    sdCsvReceiving = false;
-                    alert('Gagal meminta CSV daripada ESP32: ' + err.message);
-                    return;
-                }
-                sdCsvTimeout = setTimeout(() => {
-                    if (sdCsvReceiving) {
-                        sdCsvReceiving = false;
-                        sdCsvLines = [];
-                        alert('Tiada penghantaran lengkap daripada MicroSD. Semak ESP32, MQTT dan kad SD.');
-                    }
-                }, 30000);
-            });
-        }
-
-        // Sambungkan dashboard kepada saluran MQTT untuk menerima log MicroSD.
-        initSdMqtt();
-
         // Option 2: Simulate Ride Playback from CSV
         function toggleCsvPlayback() {
             const btn = document.getElementById('btnSim');
@@ -778,6 +667,12 @@
             if (mapTrackLine) mapTrackLine.setLatLngs([]);
             Object.values(mapPins).forEach(p => { if (p && leafletMap) leafletMap.removeLayer(p); });
             mapPins = {};
+        }
+
+        // Reset only the recorded session maximum Gyro Level.
+        function resetMaxGyroLevel() {
+            maxGyroLean = 0;
+            document.getElementById('sessionMaxGyroLevel').innerText = '0° UPRIGHT';
         }
 
         function applyTelemetryFrame(row, frameIndex) {
