@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Telemetri Kenderaan — EMQX Cloud</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    h1 { font-size: 1.25rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #334155; }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok); }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+    .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .value { font-size: 1.6rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
+    .sub { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .config-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); font-size: 0.9rem; }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; border: none; }
+    button:hover { opacity: 0.9; }
+    #map { height: 320px; border-radius: 12px; border: 1px solid #334155; }
+    .horizon-wrap { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+    .horizon { width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--accent); overflow: hidden; position: relative; background: #0284c7; }
+    .ground { position: absolute; left: -20%; width: 140%; height: 100%; top: 50%; background: #854d0e; transform-origin: center top; transition: transform 0.15s ease-out; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Telemetri ESP32-C3 (MPU6050 + GPS)</h1>
+      <div class="sub">Pemantauan Masa Nyata melalui EMQX Cloud (WSS)</div>
+    </div>
+    <div>
+      <span id="statusBadge" class="badge err">Terputus</span>
+      <a href="offline.html" style="color:var(--accent); font-size:0.85rem; margin-left:10px;">Mod Luar Talian</a>
+    </div>
+  </header>
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="config-bar">
+      <input id="brokerUrl" type="text" placeholder="wss://xxxxx.ala.asia-southeast1.emqxsl.com:8084/mqtt" />
+      <input id="topicName" type="text" value="kenderaan/telemetri" placeholder="Topik MQTT" />
+      <input id="username" type="text" placeholder="Nama Pengguna MQTT" />
+      <input id="password" type="password" placeholder="Kata Laluan MQTT" />
+      <button id="connectBtn" onclick="toggleConnect()">Sambung</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">Orientasi (Pitch / Roll)</div>
+      <div class="horizon-wrap">
+        <div class="horizon"><div id="ground" class="ground"></div></div>
+        <div>
+          <div class="value" id="pitchRoll">0.0° / 0.0°</div>
+          <div class="sub" id="yawVal">Yaw: 0.0°</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Kelajuan GPS</div>
+      <div class="value" id="speedVal">0.0 km/j</div>
+      <div class="sub" id="satVal">Satelit: 0 | Altitud: 0 m</div>
+    </div>
+    <div class="card">
+      <div class="label">Koordinat Semasa</div>
+      <div class="value" style="font-size:1.15rem;" id="coordVal">2.9264, 101.6964</div>
+      <div class="sub" id="lastUpdate">Kemas kini terakhir: —</div>
+    </div>
+    <div class="card">
+      <div class="label">Pecutan (G-Force)</div>
+      <div class="value" id="accelVal">1.00 g</div>
+      <div class="sub" id="rawAccel">X: 0.00 | Y: 0.00 | Z: 1.00</div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    let client = null;
+    const defaultPos = [2.9264, 101.6964];
+    const map = L.map('map').setView(defaultPos, 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+    const marker = L.marker(defaultPos).addTo(map);
+    const pathLine = L.polyline([], { color: '#38bdf8', weight: 4 }).addTo(map);
+
+    function setStatus(connected, text) {
+      const badge = document.getElementById('statusBadge');
+      badge.textContent = text;
+      badge.className = 'badge ' + (connected ? 'ok' : 'err');
+      document.getElementById('connectBtn').textContent = connected ? 'Putuskan' : 'Sambung';
+    }
+
+    function toggleConnect() {
+      if (client && client.connected) {
+        client.end();
+        setStatus(false, 'Terputus');
+        return;
+      }
+      const url = document.getElementById('brokerUrl').value.trim();
+      const topic = document.getElementById('topicName').value.trim();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!url) { alert('Sila masukkan URL broker WSS EMQX Cloud.'); return; }
+
+      localStorage.setItem('emqx_cfg', JSON.stringify({ url, topic, username }));
+      setStatus(false, 'Menyambung...');
+
+      client = mqtt.connect(url, {
+        username: username || undefined,
+        password: password || undefined,
+        reconnectPeriod: 3000,
+        connectTimeout: 8000
+      });
+
+      client.on('connect', () => {
+        setStatus(true, 'Bersambung');
+        client.subscribe(topic);
+      });
+
+      client.on('message', (t, payload) => {
+        try {
+          const d = JSON.parse(payload.toString());
+          updateDashboard(d);
+        } catch (e) {
+          console.error('Ralat JSON:', e);
+        }
+      });
+
+      client.on('error', () => setStatus(false, 'Ralat Sambungan'));
+      client.on('close', () => setStatus(false, 'Terputus'));
+    }
+
+    function updateDashboard(d) {
+      const pitch = Number(d.pitch ?? 0);
+      const roll = Number(d.roll ?? 0);
+      const yaw = Number(d.yaw ?? 0);
+      document.getElementById('pitchRoll').textContent = `${pitch.toFixed(1)}° / ${roll.toFixed(1)}°`;
+      document.getElementById('yawVal').textContent = `Yaw: ${yaw.toFixed(1)}°`;
+
+      const ground = document.getElementById('ground');
+      ground.style.transform = `translateY(${pitch * 1.2}px) rotate(${-roll}deg)`;
+
+      const speed = Number(d.speed ?? 0);
+      const sats = Number(d.sats ?? 0);
+      const alt = Number(d.alt ?? 0);
+      document.getElementById('speedVal').textContent = `${speed.toFixed(1)} km/j`;
+      document.getElementById('satVal').textContent = `Satelit: ${sats} | Altitud: ${alt.toFixed(0)} m`;
+
+      const ax = Number(d.ax ?? 0), ay = Number(d.ay ?? 0), az = Number(d.az ?? 1);
+      const gForce = Math.sqrt(ax*ax + ay*ay + az*az);
+      document.getElementById('accelVal').textContent = `${gForce.toFixed(2)} g`;
+      document.getElementById('rawAccel').textContent = `X: ${ax.toFixed(2)} | Y: ${ay.toFixed(2)} | Z: ${az.toFixed(2)}`;
+
+      if (d.lat && d.lng && (d.lat !== 0 || d.lng !== 0)) {
+        const pos = [Number(d.lat), Number(d.lng)];
+        document.getElementById('coordVal').textContent = `${pos[0].toFixed(5)}, ${pos[1].toFixed(5)}`;
+        marker.setLatLng(pos);
+        pathLine.addLatLng(pos);
+        map.panTo(pos);
+      }
+
+      document.getElementById('lastUpdate').textContent = 'Kemas kini terakhir: ' + new Date().toLocaleTimeString('ms-MY');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = JSON.parse(localStorage.getItem('emqx_cfg') || '{}');
+      if (saved.url) document.getElementById('brokerUrl').value = saved.url;
+      if (saved.topic) document.getElementById('topicName').value = saved.topic;
+      if (saved.username) document.getElementById('username').value = saved.username;
+    });
+  </script>
+</body>
+</html>
