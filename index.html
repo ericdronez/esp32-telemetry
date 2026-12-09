@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
     <script src="./paho-mqtt-min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
@@ -320,25 +321,52 @@
             }
         }
 
+        function parseBrokerUrl(rawUrl) {
+            let clean = rawUrl.trim();
+            if (!/^wss?:\/\//i.test(clean)) {
+                clean = 'wss://' + clean;
+            }
+            const u = new URL(clean);
+            const isSSL = u.protocol === 'wss:';
+            const port = u.port ? parseInt(u.port, 10) : (isSSL ? 8084 : 8083);
+            const path = (u.pathname && u.pathname !== '/') ? u.pathname : '/mqtt';
+            const fullUrl = `${u.protocol}//${u.hostname}:${port}${path}`;
+            return { hostname: u.hostname, port, path, isSSL, fullUrl };
+        }
+
         function saveAndConnect() {
-            const host = document.getElementById('emqxHost').value.trim();
+            const rawHost = document.getElementById('emqxHost').value.trim();
             const username = document.getElementById('emqxUser').value.trim();
             const password = document.getElementById('emqxPass').value.trim();
             const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
 
-            localStorage.setItem('emqx_host', host);
+            localStorage.setItem('emqx_host', rawHost);
             localStorage.setItem('emqx_user', username);
             localStorage.setItem('emqx_topic', topic);
 
-            if (!host || !/^wss?:\/\//i.test(host)) {
+            if (!rawHost) {
                 document.getElementById('mqttStatus').innerText = '🟡 Masukkan Broker WSS EMQX';
                 document.getElementById('mqttStatus').style.color = '#ffcc00';
                 document.getElementById('connState').innerText = 'Not configured';
                 return;
             }
+
+            let broker;
+            try {
+                broker = parseBrokerUrl(rawHost);
+                document.getElementById('emqxHost').value = broker.fullUrl;
+                localStorage.setItem('emqx_host', broker.fullUrl);
+            } catch (e) {
+                document.getElementById('mqttStatus').innerText = '🔴 Format URL WSS Salah';
+                document.getElementById('mqttStatus').style.color = '#ff3b30';
+                document.getElementById('connState').innerText = 'Invalid URL';
+                return;
+            }
+
             if (typeof Paho === 'undefined' && typeof mqtt === 'undefined') {
-                document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
-                document.getElementById('connState').innerText = 'Offline Mode';
+                document.getElementById('mqttStatus').innerText = '🔴 Pustaka MQTT Gagal Dimuatkan';
+                document.getElementById('mqttStatus').style.color = '#ff3b30';
+                document.getElementById('connState').innerText = 'Library Missing';
                 return;
             }
 
@@ -350,16 +378,21 @@
                         mqttClient.end(true);
                     }
                 } catch (e) {}
+                mqttClient = null;
             }
-            document.getElementById('mqttStatus').innerText = '🟡 Connecting...';
+
+            document.getElementById('mqttStatus').innerText = '🟡 Connecting to ' + broker.hostname + '...';
             document.getElementById('mqttStatus').style.color = '#ffcc00';
+            document.getElementById('connState').innerText = 'Connecting...';
+            document.getElementById('connState').style.color = '#ffcc00';
 
             try {
                 if (typeof Paho !== 'undefined') {
                     const clientId = 'dash_test_' + Math.random().toString(16).substr(2, 6);
-                    mqttClient = new Paho.Client(host, clientId);
-                    mqttClient.onConnectionLost = () => {
-                        document.getElementById('mqttStatus').innerText = '🔴 Disconnected';
+                    mqttClient = new Paho.Client(broker.hostname, broker.port, broker.path, clientId);
+                    mqttClient.onConnectionLost = (resp) => {
+                        const msg = (resp && resp.errorMessage) ? resp.errorMessage : 'Connection Lost';
+                        document.getElementById('mqttStatus').innerText = '🔴 Disconnected: ' + msg;
                         document.getElementById('mqttStatus').style.color = '#ff3b30';
                         document.getElementById('connState').innerText = 'Disconnected';
                         document.getElementById('connState').style.color = '#ff3b30';
@@ -387,9 +420,10 @@
                         try { processTelemetry(JSON.parse(str)); } catch (e) {}
                     };
                     const connectOpts = {
-                        useSSL: /^wss:\/\//i.test(host),
+                        useSSL: broker.isSSL,
                         timeout: 10,
                         reconnect: true,
+                        mqttVersion: 4,
                         onSuccess: () => {
                             document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
                             document.getElementById('mqttStatus').style.color = '#34c759';
@@ -398,10 +432,11 @@
                             mqttClient.subscribe(topic);
                             mqttClient.subscribe(topic + '/sd_data');
                         },
-                        onFailure: () => {
-                            document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
+                        onFailure: (err) => {
+                            const reason = (err && err.errorMessage) ? err.errorMessage : 'Auth / Port / SSL Failed';
+                            document.getElementById('mqttStatus').innerText = '🔴 Gagal: ' + reason;
                             document.getElementById('mqttStatus').style.color = '#ff3b30';
-                            document.getElementById('connState').innerText = 'Error';
+                            document.getElementById('connState').innerText = 'Failed';
                             document.getElementById('connState').style.color = '#ff3b30';
                         }
                     };
@@ -409,7 +444,7 @@
                     if (password) connectOpts.password = password;
                     mqttClient.connect(connectOpts);
                 } else {
-                    mqttClient = mqtt.connect(host, {
+                    mqttClient = mqtt.connect(broker.fullUrl, {
                         username: username || undefined,
                         password: password || undefined,
                         clientId: 'dash_test_' + Math.random().toString(16).substr(2, 6),
@@ -423,8 +458,8 @@
                         mqttClient.subscribe(topic);
                         mqttClient.subscribe(topic + '/sd_data');
                     });
-                    mqttClient.on('error', () => {
-                        document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
+                    mqttClient.on('error', (err) => {
+                        document.getElementById('mqttStatus').innerText = '🔴 Gagal: ' + (err.message || 'Connection Error');
                         document.getElementById('mqttStatus').style.color = '#ff3b30';
                         document.getElementById('connState').innerText = 'Error';
                         document.getElementById('connState').style.color = '#ff3b30';
@@ -452,7 +487,10 @@
                     });
                 }
             } catch (err) {
-                console.warn("MQTT init skipped:", err);
+                document.getElementById('mqttStatus').innerText = '🔴 Ralat: ' + err.message;
+                document.getElementById('mqttStatus').style.color = '#ff3b30';
+                document.getElementById('connState').innerText = 'Error';
+                document.getElementById('connState').style.color = '#ff3b30';
             }
         }
 
