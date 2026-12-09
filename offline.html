@@ -6,6 +6,7 @@
     <title>Offline System - ESP32-C3 Telemetry Replay & CSV Export</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
         :root {
             --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
@@ -600,22 +601,114 @@
             }
         }
 
-        // Option 1: Download CSV in Garmin / Standard Telemetry format
-        function downloadGarminCSV() {
-            const source = csvRows.length > 0 ? csvRows : generateSampleCsvData();
-            let csv = "Time,Latitude,Longitude,Speed_kmh,Lean_Angle_deg,Pitch_deg,G_Force\n";
-            source.forEach((r, idx) => {
-                const t = r.time ?? (idx * 0.1).toFixed(1);
-                csv += `${t},${r.lat.toFixed(6)},${r.lng.toFixed(6)},${r.speed.toFixed(2)},${r.lean.toFixed(2)},${r.pitch.toFixed(2)},${r.gforce.toFixed(2)}\n`;
+        // Download CSV sebenar daripada MicroSD melalui MQTT.
+        const MQTT_WS_URL = 'wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+        const MQTT_USER = 'drone_ride';
+        const MQTT_PASS = '010985';
+        const MQTT_CMD_TOPIC = 'telemetry_ride/cmd';
+        const MQTT_SD_TOPIC = 'telemetry_ride/sd_data';
+        let sdMqttClient = null;
+        let sdCsvLines = [];
+        let sdCsvReceiving = false;
+        let sdCsvTimeout = null;
+
+        function initSdMqtt() {
+            if (typeof mqtt === 'undefined') {
+                console.error('[SD CSV] MQTT.js tidak dapat dimuat.');
+                return;
+            }
+            sdMqttClient = mqtt.connect(MQTT_WS_URL, {
+                username: MQTT_USER,
+                password: MQTT_PASS,
+                clientId: 'offline_dashboard_' + Math.random().toString(16).slice(2, 10),
+                clean: true,
+                connectTimeout: 10000,
+                reconnectPeriod: 3000
             });
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+
+            sdMqttClient.on('connect', () => {
+                console.log('[SD CSV] MQTT bersambung.');
+                sdMqttClient.subscribe(MQTT_SD_TOPIC, { qos: 0 }, (err) => {
+                    if (err) console.error('[SD CSV] Gagal subscribe:', err);
+                });
+            });
+
+            sdMqttClient.on('message', (topic, message) => {
+                if (topic !== MQTT_SD_TOPIC || !sdCsvReceiving) return;
+                const line = message.toString().trim();
+
+                if (line === 'EOF') {
+                    clearTimeout(sdCsvTimeout);
+                    sdCsvReceiving = false;
+                    if (sdCsvLines.length > 1) {
+                        const csvText = sdCsvLines.join('\n') + '\n';
+                        parseCsvText(csvText);
+                        document.getElementById('loadedFileName').innerText = 'MicroSD: ride log';
+                        downloadCsvText(csvText, 'ride_sd_export.csv');
+                        console.log('[SD CSV] Muat turun selesai. Baris:', sdCsvLines.length);
+                    } else {
+                        alert('Fail CSV pada MicroSD kosong atau tiada data diterima.');
+                    }
+                    sdCsvLines = [];
+                    return;
+                }
+
+                if (line.startsWith('ERROR:')) {
+                    clearTimeout(sdCsvTimeout);
+                    sdCsvReceiving = false;
+                    sdCsvLines = [];
+                    alert('Ralat MicroSD: ' + line);
+                    return;
+                }
+
+                sdCsvLines.push(line);
+            });
+
+            sdMqttClient.on('error', (err) => console.error('[SD CSV] MQTT:', err));
+        }
+
+        function downloadCsvText(csvText, filename) {
+            const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'garmin_telemetry_export.csv';
+            a.download = filename;
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
+
+        function downloadGarminCSV() {
+            if (!sdMqttClient || !sdMqttClient.connected) {
+                alert('MQTT belum bersambung ke EMQX Cloud. Sila tunggu sambungan dan cuba lagi.');
+                return;
+            }
+            if (sdCsvReceiving) {
+                alert('Muat turun CSV MicroSD sedang berjalan. Sila tunggu.');
+                return;
+            }
+
+            sdCsvLines = [];
+            sdCsvReceiving = true;
+            sdMqttClient.publish(MQTT_CMD_TOPIC, 'get_sd_csv', { qos: 0 }, (err) => {
+                if (err) {
+                    sdCsvReceiving = false;
+                    alert('Gagal meminta CSV daripada ESP32: ' + err.message);
+                    return;
+                }
+                sdCsvTimeout = setTimeout(() => {
+                    if (sdCsvReceiving) {
+                        sdCsvReceiving = false;
+                        sdCsvLines = [];
+                        alert('Tiada penghantaran lengkap daripada MicroSD. Semak ESP32, MQTT dan kad SD.');
+                    }
+                }, 30000);
+            });
+        }
+
+        // Sambungkan dashboard kepada saluran MQTT untuk menerima log MicroSD.
+        initSdMqtt();
 
         // Option 2: Simulate Ride Playback from CSV
         function toggleCsvPlayback() {
