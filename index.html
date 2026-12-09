@@ -130,7 +130,7 @@
                 <div class="stat-row"><span>Live Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
                 <div class="stat-row"><span>Max Left Lean:</span><span class="stat-val" style="color:var(--accent-blue)" id="maxLeftText">0.0°</span></div>
                 <div class="stat-row"><span>Max Right Lean:</span><span class="stat-val" style="color:var(--accent-red)" id="maxRightText">0.0°</span></div>
-                <div class="stat-row"><span>Max Gyro Level:</span><span class="stat-val" style="color:var(--accent-yellow)" id="maxGyroLevelText">0° UPRIGHT</span></div>
+                <div class="stat-row"><span>Max Gyro Level:</span><span><span class="stat-val" style="color:var(--accent-yellow)" id="maxGyroLevelText">0° UPRIGHT</span> <button class="btn-action" style="padding: 1px 5px; font-size: 10px; margin-left: 4px;" onclick="resetMaxGyroLevel()" title="Reset Max Gyro Level">↺</button></span></div>
                 <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-yellow)" id="sideTopSpeed">0.0 km/h</span></div>
                 <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
             </div>
@@ -742,6 +742,10 @@
         function formatTime(ms) { const s = Math.floor(ms / 1000), m = Math.floor(s / 60), d = Math.floor((ms % 1000) / 100); return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${d}`; }
         function recordLap() { document.getElementById('lapHistory').innerHTML += `<div>L${lapCount}: ${formatTime(elapsed)}</div>`; lapCount++; document.getElementById('lapNum').innerText = 'Lap ' + lapCount; }
         function resetTimer() { timerRunning = false; clearInterval(timerInt); elapsed = 0; document.getElementById('timerText').innerText = '00:00.0'; }
+        function resetMaxGyroLevel() {
+            maxGyroLean = 0;
+            document.getElementById('maxGyroLevelText').innerText = '0° UPRIGHT';
+        }
         function resetAllData() {
             gpsHistory = [];
             maxLeftLean = 0; maxRightLean = 0; maxGyroLean = 0;
