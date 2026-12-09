@@ -20,6 +20,8 @@
         .top-actions { display: flex; align-items: center; gap: 10px; }
         .btn-offline-nav { background: #21262d; color: var(--accent-blue); border: 1px solid var(--accent-blue); padding: 4px 12px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; text-decoration: none; transition: 0.2s; }
         .btn-offline-nav:hover { background: var(--accent-blue); color: #0b0e11; }
+        .btn-sd-dl { background: #1f6feb; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; }
+        .btn-sd-dl:hover { background: #388bfd; }
         .mqtt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #181d23; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
         .mqtt-bar input, .mqtt-bar select { background: #0b0e11; border: 1px solid var(--border-color); color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; }
         .btn-primary { background: #1f6feb; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; }
@@ -90,6 +92,7 @@
     <div class="top-bar">
         <div>Network Time : <span id="netClock">--:--:--</span></div>
         <div class="top-actions">
+            <button class="btn-sd-dl" onclick="requestSdDownload()" title="Minta & muat turun log CSV dari SD Card ESP32">⬇ Download SD CSV</button>
             <a href="offline.html" onclick="syncSessionToOffline()" class="btn-offline-nav">📂 Offline System</a>
             <div id="mqttStatus" style="color: var(--accent-yellow); font-weight: bold;">🟡 Connecting...</div>
         </div>
@@ -238,7 +241,7 @@
     <script>
         setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
         let mqttClient = null, gpsHistory = [], bytesReceivedSec = 0, maxLeftLean = 0, maxRightLean = 0, maxGyroLean = 0;
-        let lastGpsValid = false;
+        let sdBuffer = "", lastGpsValid = false;
         let records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
         let histSpeed = Array(50).fill(0), histThrottle = Array(50).fill(0), histBrake = Array(50).fill(0), histG = Array(50).fill(0);
         let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
@@ -341,6 +344,7 @@
                     document.getElementById('connState').innerText = 'Connected';
                     document.getElementById('connState').style.color = '#34c759';
                     mqttClient.subscribe(topic);
+                    mqttClient.subscribe(topic + '/sd_data');
                 });
                 mqttClient.on('error', () => {
                     document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
@@ -351,6 +355,22 @@
                 mqttClient.on('message', (t, msg) => {
                     bytesReceivedSec += msg.length;
                     const str = msg.toString();
+                    if (t.endsWith('/sd_data')) {
+                        if (str === 'EOF') {
+                            if (sdBuffer.startsWith('ERROR:')) {
+                                alert('ESP32 tidak dapat membaca log MicroSD: ' + sdBuffer.trim());
+                            } else if (sdBuffer.trim()) {
+                                triggerCsvDownload(sdBuffer, 'esp32_sd_telemetry.csv');
+                                localStorage.setItem('esp32_last_sd_csv', sdBuffer);
+                            } else {
+                                alert('Tiada data CSV diterima daripada MicroSD.');
+                            }
+                            sdBuffer = '';
+                        } else {
+                            sdBuffer += str + '\n';
+                        }
+                        return;
+                    }
                     try { processTelemetry(JSON.parse(str)); } catch (e) {}
                 });
             } catch (err) {
@@ -359,11 +379,9 @@
         }
 
         function buildCurrentCsv() {
-            let csv = "Time,Latitude,Longitude,Speed_kmh,Lean_Angle_deg,Pitch_deg,G_Force
-";
+            let csv = "Time,Latitude,Longitude,Speed_kmh,Lean_Angle_deg,Pitch_deg,G_Force\n";
             gpsHistory.forEach((p, idx) => {
-                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${(p.lean || 0).toFixed(2)},${p.pitch.toFixed(2)},${(p.gforce || 0).toFixed(2)}
-`;
+                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${(p.lean || 0).toFixed(2)},${p.pitch.toFixed(2)},${(p.gforce || 0).toFixed(2)}\n`;
             });
             return csv;
         }
@@ -372,6 +390,33 @@
             if (gpsHistory.length > 0) {
                 localStorage.setItem('esp32_last_sd_csv', buildCurrentCsv());
             }
+        }
+
+        function requestSdDownload() {
+            const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
+            if (mqttClient && mqttClient.connected) {
+                sdBuffer = '';
+                mqttClient.publish(topic + '/cmd', JSON.stringify({ cmd: 'get_sd_csv' }));
+                document.getElementById('mqttStatus').innerText = '🟡 Meminta CSV daripada MicroSD...';
+                return;
+            }
+            if (gpsHistory.length > 0) {
+                const csv = buildCurrentCsv();
+                localStorage.setItem('esp32_last_sd_csv', csv);
+                triggerCsvDownload(csv, 'esp32_live_session.csv');
+            } else {
+                alert('Tiada sambungan MQTT dan tiada data sesi GPS untuk dimuat turun.');
+            }
+        }
+
+        function triggerCsvDownload(content, filename) {
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
         }
 
         function updateMotoGPGauge(leanDeg, speedKmh) {
