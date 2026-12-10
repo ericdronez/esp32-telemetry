@@ -177,6 +177,7 @@
     }
     .scan-item:last-child { border-bottom: none; }
     .scan-item:hover { background: rgba(0, 240, 255, 0.1); }
+    .scan-item.selected { background: rgba(0, 240, 255, 0.18); border-left: 3px solid var(--accent-cyan); }
     .scan-item-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
     .scan-item-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 
@@ -208,7 +209,7 @@
       <button class="btn btn-cyan" id="btnScanBle" onclick="openBleScannerModal()">🔍 SCAN BLE</button>
       <button class="btn btn-red" id="btnDisconnectBle" onclick="disconnectBleManual()" style="display:none;">🔌 DISCONNECT</button>
       <button class="btn" onclick="sendBleCmd({cmd:'CALIBRATE'})">⚖️ TARE</button>
-      <button class="btn" onclick="openSettingsModal()">⚙️ SETUP</button>
+      <button class="btn" onclick="openSettingsModal()">⚙️ WIFI SETUP</button>
     </div>
   </header>
 
@@ -377,11 +378,11 @@
     </div>
   </div>
 
-  <!-- MODAL 2: WIFI & EMQX MQTT SETUP -->
+  <!-- MODAL 2: WIFI SETUP & EMQX MQTT -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>⚙️ KONFIGURASI ESP32 WIFI & EMQX MQTT</h3>
+        <h3>⚙️ WIFI SETUP</h3>
         <button class="close-btn" onclick="closeSettingsModal()">&times;</button>
       </div>
 
@@ -391,7 +392,6 @@
           <strong style="font-size:12px; color:var(--accent-cyan);">1. SAMBUNGAN WI-FI ESP32</strong>
           <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
         </div>
-        <div class="scan-list" id="wifiListBox" style="max-height:120px; margin-bottom:10px; display:none;"></div>
         <div class="form-group">
           <label>Wi-Fi SSID</label>
           <input type="text" id="cfgWifiSsid" class="form-control" placeholder="Nama Hotspot / Wi-Fi" />
@@ -437,6 +437,42 @@
         <div style="display:flex; gap:8px;">
           <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="saveMqttToEsp()">📡 HANTAR KE ESP32</button>
           <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectWebMqtt()">🌐 CONNECT WEB MQTT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: POP-UP SENARAI WIFI SEKITAR & MASUKKAN PASSWORD -->
+  <div class="modal-backdrop" id="wifiScanPopupModal" style="z-index: 2200;">
+    <div class="modal" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3>📡 SENARAI WI-FI SEKITAR</h3>
+        <button class="close-btn" onclick="closeWifiScanPopup()">&times;</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
+        <span id="wifiPopupStatusText" style="font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</span>
+        <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="requestEspWifiScan()">🔄 IMBAS SEMULA</button>
+      </div>
+
+      <div class="scan-list" id="wifiPopupListBox" style="max-height:200px; margin-bottom:12px;">
+        <div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">
+          Menunggu senarai Wi-Fi daripada ESP32...
+        </div>
+      </div>
+
+      <div id="wifiPopupConnectBox" style="display:none; border-top:1px solid var(--border); padding-top:12px;">
+        <div class="form-group">
+          <label>Wi-Fi Terpilih (SSID)</label>
+          <input type="text" id="popupWifiSsid" class="form-control" readonly />
+        </div>
+        <div class="form-group">
+          <label>Masukkan Password Wi-Fi</label>
+          <input type="password" id="popupWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" onkeydown="if(event.key==='Enter') connectFromWifiPopup()" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" style="flex:1; justify-content:center;" onclick="closeWifiScanPopup()">BATAL</button>
+          <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectFromWifiPopup()">🔌 SAMBUNG WI-FI</button>
         </div>
       </div>
     </div>
@@ -581,6 +617,7 @@
     let discoveredBleMap = new Map();
     let mqttClient = null;
     let pendingBleActionAfterPerm = "OPEN_MODAL";
+    let scannedWifiNetworks = [];
 
     const TELEMETRY_CONFIG = {
       leanMaxDeg: 90,
@@ -897,10 +934,11 @@
     async function sendBleCmd(obj) {
       if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
         showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
-        return;
+        return false;
       }
       const encoder = new TextEncoder();
       await rxChar.writeValue(encoder.encode(JSON.stringify(obj)));
+      return true;
     }
 
     // ================= HANDLE INCOMING BLE / MQTT DATA =================
@@ -929,9 +967,11 @@
       ) {
         updateTelemetryDashboard(data);
       } else if (data.type === "WIFI_SCAN_START") {
-        const box = document.getElementById("wifiListBox");
-        box.style.display = "block";
-        box.innerHTML = `<div class="scan-item" style="font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi...</div>`;
+        document.getElementById("wifiScanPopupModal").classList.add("open");
+        const statusTxt = document.getElementById("wifiPopupStatusText");
+        statusTxt.textContent = "🔍 ESP32 sedang mengimbas rangkaian Wi-Fi sekitar...";
+        statusTxt.style.color = "var(--accent-amber)";
+        document.getElementById("wifiPopupListBox").innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
       } else if (data.type === "WIFI_LIST") {
         renderWifiList(data.networks || []);
       } else if (data.type === "WIFI_CONNECTING") {
@@ -940,6 +980,7 @@
         const wifiPill = document.getElementById("wifiPill");
         wifiPill.textContent = `WIFI: ${data.ssid}`;
         wifiPill.classList.add("active");
+        closeWifiScanPopup();
         showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676");
 
         if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
@@ -973,7 +1014,7 @@
       }
     }
 
-    // ================= WIFI & MQTT SETTINGS FUNCTIONS =================
+    // ================= WIFI SETUP & POP-UP WIFI SCANNER FUNCTIONS =================
     function openSettingsModal() {
       document.getElementById("settingsModal").classList.add("open");
     }
@@ -982,37 +1023,115 @@
       document.getElementById("settingsModal").classList.remove("open");
     }
 
-    function requestEspWifiScan() {
-      sendBleCmd({ cmd: "SCAN_WIFI" });
+    function closeWifiScanPopup() {
+      document.getElementById("wifiScanPopupModal").classList.remove("open");
+    }
+
+    function escapeHtmlStr(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function requestEspWifiScan() {
+      document.getElementById("wifiScanPopupModal").classList.add("open");
+      document.getElementById("wifiPopupConnectBox").style.display = "none";
+      const statusTxt = document.getElementById("wifiPopupStatusText");
+      const listBox = document.getElementById("wifiPopupListBox");
+
+      if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
+        statusTxt.textContent = "⚠️ BLE belum disambungkan ke ESP32.";
+        statusTxt.style.color = "var(--accent-red)";
+        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Sila sambung BLE ke ESP32 terlebih dahulu untuk mengimbas rangkaian Wi-Fi sekitar.</div>`;
+        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
+        return;
+      }
+
+      statusTxt.textContent = "🔍 Mengimbas rangkaian Wi-Fi sekitar...";
+      statusTxt.style.color = "var(--accent-amber)";
+      listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
+      await sendBleCmd({ cmd: "SCAN_WIFI" });
     }
 
     function renderWifiList(networks) {
-      const box = document.getElementById("wifiListBox");
-      box.style.display = "block";
-      if (!networks.length) {
-        box.innerHTML = `<div class="scan-item" style="font-size:12px;">Tiada Wi-Fi ditemui.</div>`;
+      scannedWifiNetworks = Array.isArray(networks) ? networks : [];
+      document.getElementById("wifiScanPopupModal").classList.add("open");
+      const listBox = document.getElementById("wifiPopupListBox");
+      const statusTxt = document.getElementById("wifiPopupStatusText");
+
+      if (!scannedWifiNetworks.length) {
+        statusTxt.textContent = "Tiada rangkaian Wi-Fi ditemui.";
+        statusTxt.style.color = "var(--accent-amber)";
+        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Tiada Wi-Fi ditemui. Tekan 'Imbas Semula' untuk cuba lagi.</div>`;
         return;
       }
-      box.innerHTML = networks.map(n => `
-        <div class="scan-item" onclick="document.getElementById('cfgWifiSsid').value='${n.s.replace(/'/g, "\\'")}'">
-          <span class="scan-item-title">${n.s}</span>
+
+      statusTxt.textContent = `Pilih rangkaian Wi-Fi di bawah (${scannedWifiNetworks.length} ditemui):`;
+      statusTxt.style.color = "var(--accent-cyan)";
+
+      listBox.innerHTML = scannedWifiNetworks.map((n, idx) => `
+        <div class="scan-item" id="wifiScanItem_${idx}" onclick="selectWifiFromPopup(${idx})">
+          <span class="scan-item-title">${escapeHtmlStr(n.s)}</span>
           <span class="scan-item-sub">${n.r} dBm ${n.e ? '🔒' : '🔓'}</span>
         </div>
       `).join("");
     }
 
-    function saveWifiToEsp() {
+    function selectWifiFromPopup(index) {
+      const net = scannedWifiNetworks[index];
+      if (!net) return;
+
+      scannedWifiNetworks.forEach((_, idx) => {
+        const el = document.getElementById(`wifiScanItem_${idx}`);
+        if (el) el.classList.toggle("selected", idx === index);
+      });
+
+      document.getElementById("popupWifiSsid").value = net.s;
+      document.getElementById("cfgWifiSsid").value = net.s;
+
+      const passInput = document.getElementById("popupWifiPass");
+      passInput.value = "";
+      passInput.placeholder = net.e ? "Masukkan kata laluan Wi-Fi" : "Rangkaian terbuka (biarkan kosong jika tiada password)";
+
+      document.getElementById("wifiPopupConnectBox").style.display = "block";
+      setTimeout(() => passInput.focus(), 60);
+    }
+
+    async function connectFromWifiPopup() {
+      const ssid = document.getElementById("popupWifiSsid").value.trim();
+      const pass = document.getElementById("popupWifiPass").value;
+      if (!ssid) {
+        showToast("Sila pilih rangkaian Wi-Fi terlebih dahulu!", "#ff2a55");
+        return;
+      }
+
+      document.getElementById("cfgWifiSsid").value = ssid;
+      document.getElementById("cfgWifiPass").value = pass;
+
+      const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
+      if (ok) {
+        showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
+        closeWifiScanPopup();
+      }
+    }
+
+    async function saveWifiToEsp() {
       const ssid = document.getElementById("cfgWifiSsid").value.trim();
       const pass = document.getElementById("cfgWifiPass").value;
       if (!ssid) {
         showToast("Sila masukkan nama Wi-Fi (SSID)!", "#ff2a55");
         return;
       }
-      sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
-      showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
+      const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
+      if (ok) {
+        showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
+      }
     }
 
-    function saveMqttToEsp() {
+    async function saveMqttToEsp() {
       const broker = document.getElementById("cfgMqttBroker").value.trim();
       const port = parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883;
       const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
@@ -1021,8 +1140,10 @@
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
 
       localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ broker, port, wssPort, user, pass, topic }));
-      sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
-      showToast("Tetapan MQTT dihantar ke ESP32!", "#00f0ff");
+      const ok = await sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
+      if (ok) {
+        showToast("Tetapan MQTT dihantar ke ESP32!", "#00f0ff");
+      }
     }
 
     function connectWebMqtt() {
