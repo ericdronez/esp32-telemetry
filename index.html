@@ -66,6 +66,90 @@
         .fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.08s linear; }
         .fill-throttle { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.08s linear; }
 
+        /* Extra Lean & Pitch Meters below Visual Analysis */
+        .extra-meters-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .extra-meter-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .extra-meter-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .meter-track {
+            position: relative;
+            height: 14px;
+            background: #0b0e11;
+            border: 1px solid var(--border-color);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .meter-center-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            background: #484f58;
+            z-index: 2;
+        }
+        .meter-fill-left {
+            position: absolute;
+            right: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-blue);
+            transition: width 0.08s linear;
+        }
+        .meter-fill-right {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-red);
+            transition: width 0.08s linear;
+        }
+        .meter-fill-pitch-neg {
+            position: absolute;
+            right: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-green);
+            transition: width 0.08s linear;
+        }
+        .meter-fill-pitch-pos {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-red);
+            transition: width 0.08s linear;
+        }
+        .meter-scale-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--text-muted);
+            font-family: 'Consolas', monospace;
+        }
+
         /* Tracker & Map */
         .tracker-box { flex: 1; min-height: 260px; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
         .tracker-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #1a1f26; border-bottom: 1px solid var(--border-color); z-index: 20; }
@@ -193,6 +277,42 @@
                         <span class="bar-title" style="color: var(--accent-green);">THROTTLE (-Pitch)</span>
                         <div class="progress-bg"><div class="fill-throttle" id="barThrottle"></div></div>
                         <span class="stat-val" id="txtThrottle" style="width: 38px; text-align: right;">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="extra-meters-row">
+                <div class="extra-meter-card">
+                    <div class="extra-meter-header">
+                        <span style="color: var(--accent-blue);">LEAN METER (L / R)</span>
+                        <span id="meterLeanVal" style="font-family: 'Consolas', monospace; color: var(--text-main);">0.0°</span>
+                    </div>
+                    <div class="meter-track">
+                        <div class="meter-center-line"></div>
+                        <div class="meter-fill-left" id="meterLeanLeft"></div>
+                        <div class="meter-fill-right" id="meterLeanRight"></div>
+                    </div>
+                    <div class="meter-scale-labels">
+                        <span>-90° L</span>
+                        <span>0°</span>
+                        <span>+90° R</span>
+                    </div>
+                </div>
+
+                <div class="extra-meter-card">
+                    <div class="extra-meter-header">
+                        <span style="color: var(--accent-yellow);">PITCH METER (-THROTTLE / +BRAKE)</span>
+                        <span id="meterPitchVal" style="font-family: 'Consolas', monospace; color: var(--text-main);">0.0°</span>
+                    </div>
+                    <div class="meter-track">
+                        <div class="meter-center-line"></div>
+                        <div class="meter-fill-pitch-neg" id="meterPitchNeg"></div>
+                        <div class="meter-fill-pitch-pos" id="meterPitchPos"></div>
+                    </div>
+                    <div class="meter-scale-labels">
+                        <span id="meterPitchMinLbl">-30°</span>
+                        <span>0°</span>
+                        <span id="meterPitchMaxLbl">+30°</span>
                     </div>
                 </div>
             </div>
@@ -478,6 +598,8 @@
             document.getElementById('txtThrottle').innerText = throttlePct + '%';
             document.getElementById('lblChartThrottle').innerText = throttlePct + '%';
 
+            updateLeanAndPitchMeters(lean, pitch, maxPitch);
+
             histSpeed.push(speed); histSpeed.shift();
             histThrottle.push(throttlePct); histThrottle.shift();
             histBrake.push(brakePct); histBrake.shift();
@@ -522,6 +644,50 @@
 
             if (activeMode === 'passive') renderPassiveCanvas();
             else renderMap();
+        }
+
+        function updateLeanAndPitchMeters(leanDeg, pitchDeg, maxPitchScale) {
+            const clampedLean = Math.max(-90, Math.min(90, leanDeg));
+            const leanPct = (Math.abs(clampedLean) / 90) * 50;
+            const leanLeftEl = document.getElementById('meterLeanLeft');
+            const leanRightEl = document.getElementById('meterLeanRight');
+            const leanValEl = document.getElementById('meterLeanVal');
+
+            if (clampedLean < 0) {
+                leanLeftEl.style.width = leanPct.toFixed(1) + '%';
+                leanRightEl.style.width = '0%';
+            } else if (clampedLean > 0) {
+                leanLeftEl.style.width = '0%';
+                leanRightEl.style.width = leanPct.toFixed(1) + '%';
+            } else {
+                leanLeftEl.style.width = '0%';
+                leanRightEl.style.width = '0%';
+            }
+            if (leanValEl) leanValEl.innerText = clampedLean.toFixed(1) + '°';
+
+            const scale = maxPitchScale || 30;
+            const clampedPitch = Math.max(-scale, Math.min(scale, pitchDeg));
+            const pitchPct = (Math.abs(clampedPitch) / scale) * 50;
+            const pitchNegEl = document.getElementById('meterPitchNeg');
+            const pitchPosEl = document.getElementById('meterPitchPos');
+            const pitchValEl = document.getElementById('meterPitchVal');
+            const minLbl = document.getElementById('meterPitchMinLbl');
+            const maxLbl = document.getElementById('meterPitchMaxLbl');
+
+            if (minLbl) minLbl.innerText = '-' + scale + '°';
+            if (maxLbl) maxLbl.innerText = '+' + scale + '°';
+
+            if (clampedPitch < 0) {
+                pitchNegEl.style.width = pitchPct.toFixed(1) + '%';
+                pitchPosEl.style.width = '0%';
+            } else if (clampedPitch > 0) {
+                pitchNegEl.style.width = '0%';
+                pitchPosEl.style.width = pitchPct.toFixed(1) + '%';
+            } else {
+                pitchNegEl.style.width = '0%';
+                pitchPosEl.style.width = '0%';
+            }
+            if (pitchValEl) pitchValEl.innerText = clampedPitch.toFixed(1) + '°';
         }
 
         function drawSparkline(id, arr, color, minV, maxV) {
@@ -691,6 +857,7 @@
             document.getElementById('maxLeftText').innerText = '0.0°';
             document.getElementById('maxRightText').innerText = '0.0°';
             updateMotoGPGauge(0, 0);
+            updateLeanAndPitchMeters(0, 0, parseFloat(document.getElementById('pitchScaleSel').value) || 30);
             renderPassiveCanvas();
             if (mapTrackLine) mapTrackLine.setLatLngs([]);
             if (mapRiderMarker && leafletMap) { leafletMap.removeLayer(mapRiderMarker); mapRiderMarker = null; }
