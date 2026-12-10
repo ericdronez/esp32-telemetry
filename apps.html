@@ -1378,13 +1378,13 @@
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
-      // Pertukaran paksi sensor: Lean Angle membaca Pitch, dan Pitch membaca Lean Angle (roll/lean)
-      const speed = parseFloat(data.speed ?? data.speed_kmh ?? data.spd ?? 0) || 0;
-      const lean = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
-      const pitch = parseFloat(data.roll ?? data.lean ?? 0) || 0;
+      // Penyelarasan JSON ESP32 (json_ino.txt): lean ikut roll/lean, pitch ikut pitch, speed_kmh, totalG
+      const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+      const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
+      const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
       const latG = parseFloat(data.latG ?? data.lat_g ?? 0) || 0;
       const lonG = parseFloat(data.lonG ?? data.lon_g ?? 0) || 0;
-      const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG)) || 0;
+      const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
       const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
 
       updateMotoGPGauge(lean, speed);
