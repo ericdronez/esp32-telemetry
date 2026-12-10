@@ -1199,9 +1199,8 @@
     }
 
     function updateTelemetryDashboard(d) {
-      // Lean Angle menggunakan data Lean Angle, dan Pitch menggunakan data Pitch
       const sensorLean = d.roll ?? d.lean ?? 0;
-      const sensorPitch = d.pitch ?? d.pitch_deg ?? 0;
+      const sensorPitch = d.roll ?? d.lean ?? 0;
 
       const lean = normalizeLeanAngle(sensorLean);
       const absLean = Math.min(TELEMETRY_CONFIG.leanMaxDeg, Math.abs(lean));
