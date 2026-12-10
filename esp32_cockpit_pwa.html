@@ -169,7 +169,7 @@
       <div class="pill" id="mqttPill">MQTT: OFFLINE</div>
       <div class="pill" id="sdPill">SD: --</div>
 
-      <button class="btn btn-green" id="btnInstallApp" onclick="triggerAndroidInstall()" style="display:none;">📲 INSTALL APP</button>
+      <button class="btn btn-green" id="btnInstallApp" onclick="triggerAndroidInstall()">📲 INSTALL APP</button>
       <button class="btn btn-cyan" id="btnScanBle" onclick="openBleScannerModal()">🔍 SCAN BLE</button>
       <button class="btn btn-red" id="btnDisconnectBle" onclick="disconnectBleManual()" style="display:none;">🔌 DISCONNECT</button>
       <button class="btn" onclick="sendBleCmd({cmd:'CALIBRATE'})">⚖️ TARE</button>
@@ -410,6 +410,16 @@
     // ================= PWA DYNAMIC MANIFEST, SERVICE WORKER & ANDROID INSTALL =================
     let deferredInstallPrompt = null;
 
+    function isStandaloneApp() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function refreshInstallButtonVisibility() {
+      const btn = document.getElementById('btnInstallApp');
+      if (!btn) return;
+      btn.style.display = isStandaloneApp() ? 'none' : 'inline-flex';
+    }
+
     (function setupAndroidPwa() {
       const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="38" fill="#070a0f"/><circle cx="96" cy="96" r="66" fill="none" stroke="#00f0ff" stroke-width="14"/><text x="96" y="112" text-anchor="middle" fill="#ff2a55" font-size="54" font-family="sans-serif" font-weight="bold">GP</text></svg>';
       const iconDataUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
@@ -443,6 +453,8 @@
       link.href = URL.createObjectURL(blob);
       document.head.appendChild(link);
 
+      refreshInstallButtonVisibility();
+
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         const swCode = `
           const CACHE_NAME = 'motogp-cockpit-v1';
@@ -468,29 +480,31 @@
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
-      const btn = document.getElementById('btnInstallApp');
-      if (btn) btn.style.display = 'inline-flex';
+      refreshInstallButtonVisibility();
     });
 
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
-      const btn = document.getElementById('btnInstallApp');
-      if (btn) btn.style.display = 'none';
+      refreshInstallButtonVisibility();
       showToast("✅ MotoGP Telemetry berjaya dipasang sebagai aplikasi Android!", "#00e676");
     });
 
     async function triggerAndroidInstall() {
-      if (!deferredInstallPrompt) {
-        showToast("Buka menu Chrome (⋮) > 'Add to Home screen' / 'Install app' untuk pasang di Android.", "#00f0ff");
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const outcome = await deferredInstallPrompt.userChoice;
+        if (outcome.outcome === 'accepted') {
+          showToast("Memasang aplikasi ke peranti Android...", "#00e676");
+          deferredInstallPrompt = null;
+        }
         return;
       }
-      deferredInstallPrompt.prompt();
-      const outcome = await deferredInstallPrompt.userChoice;
-      if (outcome.outcome === 'accepted') {
-        showToast("Memasang aplikasi ke peranti Android...", "#00e676");
+
+      if (location.protocol === 'file:') {
+        showToast("Untuk pasang sebagai App Android, buka fail ini melalui pautan HTTPS / web server di Chrome.", "#ffab00");
+      } else {
+        showToast("Tekan menu Chrome (⋮) di atas kanan > 'Add to Home screen' atau 'Install app'.", "#00f0ff");
       }
-      deferredInstallPrompt = null;
-      document.getElementById('btnInstallApp').style.display = 'none';
     }
 
     // ================= BLE UUID CONSTANTS =================
