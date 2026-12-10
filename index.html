@@ -99,6 +99,7 @@
         <label>MQTT Username:</label><input type="text" id="emqxUser" placeholder="Username" style="width:120px;">
         <label>MQTT Password:</label><input type="password" id="emqxPass" placeholder="Password" style="width:120px;">
         <label>MQTT Topic:</label><input type="text" id="emqxTopic" value="telemetry_ride" style="width:125px;">
+        <label>CARTO API Key:</label><input type="password" id="cartoApiKey" placeholder="Optional CARTO Key" style="width:155px;" onchange="applyCartoApiKey()">
         <button class="btn-primary" onclick="saveAndConnect()">Save & Connect</button>
         <button class="btn-sim" id="btnSim" onclick="toggleSim()">▶ Simulate Ride</button>
         <label>Max Pitch:</label>
@@ -248,6 +249,31 @@
 
         setInterval(() => { document.getElementById('rxSpeed').innerText = (bytesReceivedSec / 1024).toFixed(2) + ' KB/s'; bytesReceivedSec = 0; }, 1000);
 
+        function getCartoStreetUrl() {
+            const key = (document.getElementById('cartoApiKey')?.value || localStorage.getItem('carto_api_key') || '').trim();
+            const base = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+            return key ? `${base}?key=${encodeURIComponent(key)}` : base;
+        }
+
+        function applyCartoApiKey() {
+            const keyEl = document.getElementById('cartoApiKey');
+            const key = keyEl ? keyEl.value.trim() : '';
+            localStorage.setItem('carto_api_key', key);
+            if (!leafletMap) return;
+            const wasStreetActive = leafletMap.hasLayer(streetLayer);
+            if (streetLayer && leafletMap.hasLayer(streetLayer)) {
+                leafletMap.removeLayer(streetLayer);
+            }
+            streetLayer = L.tileLayer(getCartoStreetUrl(), {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+            if (wasStreetActive) {
+                streetLayer.addTo(leafletMap);
+            }
+        }
+
         function initMap() {
             if (leafletMap) return;
             if (typeof L === 'undefined') {
@@ -255,7 +281,7 @@
                 return;
             }
             leafletMap = L.map('mapView').setView([3.157900, 101.711600], 16);
-            streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            streetLayer = L.tileLayer(getCartoStreetUrl(), {
                 attribution: '&copy; OpenStreetMap &copy; CARTO',
                 subdomains: 'abcd',
                 maxZoom: 20
@@ -307,10 +333,13 @@
             const username = document.getElementById('emqxUser').value.trim();
             const password = document.getElementById('emqxPass').value.trim();
             const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
+            const cartoKey = document.getElementById('cartoApiKey')?.value.trim() || '';
 
             localStorage.setItem('emqx_user', username);
             localStorage.setItem('emqx_pass', password);
             localStorage.setItem('emqx_topic', topic);
+            localStorage.setItem('carto_api_key', cartoKey);
+            applyCartoApiKey();
 
             if (typeof mqtt === 'undefined') {
                 document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
@@ -717,9 +746,11 @@
             const savedUser = localStorage.getItem('emqx_user');
             const savedPass = localStorage.getItem('emqx_pass');
             const savedTopic = localStorage.getItem('emqx_topic');
+            const savedCartoKey = localStorage.getItem('carto_api_key');
             if (savedUser) document.getElementById('emqxUser').value = savedUser;
             if (savedPass) document.getElementById('emqxPass').value = savedPass;
             if (savedTopic) document.getElementById('emqxTopic').value = savedTopic;
+            if (savedCartoKey) document.getElementById('cartoApiKey').value = savedCartoKey;
 
             updateMotoGPGauge(0, 0);
             renderPassiveCanvas();
