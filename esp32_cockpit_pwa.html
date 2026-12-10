@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>MotoGP Telemetry Cockpit Pro</title>
   <meta name="theme-color" content="#070a0f" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
@@ -169,7 +166,6 @@
       <div class="pill" id="mqttPill">MQTT: OFFLINE</div>
       <div class="pill" id="sdPill">SD: --</div>
 
-      <button class="btn btn-green" id="btnInstallApp" onclick="triggerAndroidInstall()" style="display:none;">📲 INSTALL APP</button>
       <button class="btn btn-cyan" id="btnScanBle" onclick="openBleScannerModal()">🔍 SCAN BLE</button>
       <button class="btn btn-red" id="btnDisconnectBle" onclick="disconnectBleManual()" style="display:none;">🔌 DISCONNECT</button>
       <button class="btn" onclick="sendBleCmd({cmd:'CALIBRATE'})">⚖️ TARE</button>
@@ -291,26 +287,6 @@
 
   </main>
 
-  <!-- MODAL 0: NOTIFIKASI KEBENARAN AKSES SISTEM BLUETOOTH -->
-  <div class="modal-backdrop" id="blePermissionModal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3>🔐 KEBENARAN SISTEM BLUETOOTH</h3>
-        <button class="close-btn" onclick="closeBlePermissionModal()">&times;</button>
-      </div>
-      <p style="font-size:13px; color:var(--text-main); line-height:1.5; margin-bottom:10px;">
-        Aplikasi <b>MotoGP Telemetry</b> memohon kebenaran untuk mengakses sistem <b>Bluetooth</b> (dan <b>Lokasi/GPS</b> jika diminta oleh sistem Android) pada telefon anda bagi mengimbas serta menyambung ke peranti <b>ESP32</b>.
-      </p>
-      <p style="font-size:12px; color:var(--text-dim); line-height:1.45; margin-bottom:16px;">
-        Sila benarkan akses pada paparan sistem Android selepas anda menekan butang di bawah.
-      </p>
-      <div style="display:flex; gap:8px;">
-        <button class="btn" style="flex:1; justify-content:center;" onclick="closeBlePermissionModal()">BATAL</button>
-        <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="approveBleSystemAccess()">✅ BENARKAN & IMBAS</button>
-      </div>
-    </div>
-  </div>
-
   <!-- MODAL 1: BLUETOOTH NEARBY DEVICE SCANNER -->
   <div class="modal-backdrop" id="bleScanModal">
     <div class="modal">
@@ -323,12 +299,12 @@
       </p>
 
       <div style="display:flex; gap:8px; margin-bottom:10px;">
-        <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="requestBluetoothAccessAndScan()">🔄 IMBAS PERANTI SEKITAR</button>
+        <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="scanNearbyBluetoothDevices()">🔄 IMBAS PERANTI SEKITAR</button>
         <button class="btn" id="btnForgetSavedBle" onclick="forgetSavedBleDevice()" style="display:none;">🗑️ LUPA PERANTI</button>
       </div>
 
       <div id="bleScanStatusText" style="font-size:12px; color:var(--accent-amber); margin-bottom:6px;">
-        Menunggu kebenaran & imbasan Bluetooth...
+        Menunggu imbasan...
       </div>
 
       <div class="scan-list" id="bleDeviceList">
@@ -407,98 +383,33 @@
   <div id="toast"></div>
 
   <script>
-    // ================= PWA DYNAMIC MANIFEST, SERVICE WORKER & ANDROID INSTALL =================
-    let deferredInstallPrompt = null;
-
-    (function setupAndroidPwa() {
-      const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="38" fill="#070a0f"/><circle cx="96" cy="96" r="66" fill="none" stroke="#00f0ff" stroke-width="14"/><text x="96" y="112" text-anchor="middle" fill="#ff2a55" font-size="54" font-family="sans-serif" font-weight="bold">GP</text></svg>';
-      const iconDataUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
-
-      const appleIcon = document.createElement('link');
-      appleIcon.rel = 'apple-touch-icon';
-      appleIcon.href = iconDataUrl;
-      document.head.appendChild(appleIcon);
-
+    // ================= PWA DYNAMIC MANIFEST =================
+    (function registerDynamicManifest() {
       const manifest = {
-        id: "/motogp-telemetry-cockpit-pro",
         name: "MotoGP Telemetry Cockpit Pro",
         short_name: "MotoGP Telemetry",
-        description: "Aplikasi Telemetri MotoGP ESP32 BLE & EMQX MQTT",
-        start_url: "./",
-        scope: "./",
+        start_url: ".",
         display: "standalone",
-        display_override: ["standalone", "window-controls-overlay"],
-        orientation: "any",
         background_color: "#070a0f",
         theme_color: "#070a0f",
-        categories: ["utilities", "sports"],
-        icons: [
-          { src: iconDataUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-          { src: iconDataUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
-        ]
+        icons: [{
+          src: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="#070a0f"/><circle cx="50" cy="50" r="35" fill="none" stroke="#00f0ff" stroke-width="8"/><text x="50" y="58" text-anchor="middle" fill="#ff2a55" font-size="28" font-family="sans-serif" font-weight="bold">GP</text></svg>'),
+          sizes: "192x192",
+          type: "image/svg+xml"
+        }]
       };
       const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
       const link = document.createElement('link');
       link.rel = 'manifest';
       link.href = URL.createObjectURL(blob);
       document.head.appendChild(link);
-
-      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-        const swCode = `
-          const CACHE_NAME = 'motogp-cockpit-v1';
-          self.addEventListener('install', (e) => {
-            self.skipWaiting();
-            e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(['./']).catch(() => {})));
-          });
-          self.addEventListener('activate', (e) => {
-            e.waitUntil(self.clients.claim());
-          });
-          self.addEventListener('fetch', (e) => {
-            if (e.request.method !== 'GET') return;
-            e.respondWith(
-              fetch(e.request).catch(() => caches.match(e.request))
-            );
-          });
-        `;
-        const swBlob = new Blob([swCode], { type: 'application/javascript' });
-        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
-      }
     })();
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      const btn = document.getElementById('btnInstallApp');
-      if (btn) btn.style.display = 'inline-flex';
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredInstallPrompt = null;
-      const btn = document.getElementById('btnInstallApp');
-      if (btn) btn.style.display = 'none';
-      showToast("✅ MotoGP Telemetry berjaya dipasang sebagai aplikasi Android!", "#00e676");
-    });
-
-    async function triggerAndroidInstall() {
-      if (!deferredInstallPrompt) {
-        showToast("Buka menu Chrome (⋮) > 'Add to Home screen' / 'Install app' untuk pasang di Android.", "#00f0ff");
-        return;
-      }
-      deferredInstallPrompt.prompt();
-      const outcome = await deferredInstallPrompt.userChoice;
-      if (outcome.outcome === 'accepted') {
-        showToast("Memasang aplikasi ke peranti Android...", "#00e676");
-      }
-      deferredInstallPrompt = null;
-      document.getElementById('btnInstallApp').style.display = 'none';
-    }
 
     // ================= BLE UUID CONSTANTS =================
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHAR_TX_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     const CHAR_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
     const STORAGE_BLE_KEY = "motogp_saved_ble_device";
-    const STORAGE_BLE_PERM_KEY = "motogp_ble_system_perm_granted";
     const STORAGE_MQTT_KEY = "motogp_mqtt_cfg";
 
     let bleDevice = null;
@@ -507,7 +418,6 @@
     let rxChar = null;
     let discoveredBleMap = new Map();
     let mqttClient = null;
-    let pendingBleActionAfterPerm = "OPEN_MODAL";
 
     // Telemetry State
     let maxLeanLeft = 0;
@@ -526,65 +436,10 @@
       t._timer = setTimeout(() => t.classList.remove("show"), 3200);
     }
 
-    // ================= BLUETOOTH SYSTEM PERMISSION NOTIFICATION & SCANNER =================
-    function openBlePermissionModal(nextAction = "OPEN_MODAL") {
-      pendingBleActionAfterPerm = nextAction;
-      document.getElementById("blePermissionModal").classList.add("open");
-    }
-
-    function closeBlePermissionModal() {
-      document.getElementById("blePermissionModal").classList.remove("open");
-    }
-
-    function approveBleSystemAccess() {
-      localStorage.setItem(STORAGE_BLE_PERM_KEY, "1");
-      closeBlePermissionModal();
-      showToast("Kebenaran akses sistem Bluetooth dibenarkan.", "#00e676");
-
-      if (pendingBleActionAfterPerm === "SCAN_DIRECT") {
-        scanNearbyBluetoothDevices();
-      } else {
-        document.getElementById("bleScanModal").classList.add("open");
-        renderBleDeviceList();
-        scanNearbyBluetoothDevices();
-      }
-    }
-
-    async function checkSystemBluetoothPermissionStatus() {
-      try {
-        if (navigator.permissions && navigator.permissions.query) {
-          const perm = await navigator.permissions.query({ name: "bluetooth" });
-          if (perm && perm.state === "denied") {
-            return "denied";
-          }
-          if (perm && perm.state === "granted") {
-            return "granted";
-          }
-        }
-      } catch (e) {}
-      return localStorage.getItem(STORAGE_BLE_PERM_KEY) === "1" ? "granted" : "prompt";
-    }
-
-    async function openBleScannerModal() {
-      const permState = await checkSystemBluetoothPermissionStatus();
-      if (permState === "denied") {
-        showToast("Akses Bluetooth disekat oleh telefon. Sila aktifkan di Settings > Apps > Chrome > Permissions.", "#ff2a55");
-      }
-      if (permState !== "granted") {
-        openBlePermissionModal("OPEN_MODAL");
-        return;
-      }
+    // ================= BLUETOOTH NEARBY SCANNER & MODAL =================
+    function openBleScannerModal() {
       document.getElementById("bleScanModal").classList.add("open");
       renderBleDeviceList();
-      scanNearbyBluetoothDevices();
-    }
-
-    async function requestBluetoothAccessAndScan() {
-      const permState = await checkSystemBluetoothPermissionStatus();
-      if (permState !== "granted") {
-        openBlePermissionModal("SCAN_DIRECT");
-        return;
-      }
       scanNearbyBluetoothDevices();
     }
 
@@ -723,10 +578,6 @@
       } catch (err) {
         if (err.name === "NotFoundError") {
           statusEl.textContent = "Imbasan dibatalkan atau tiada peranti dipilih.";
-        } else if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-          localStorage.removeItem(STORAGE_BLE_PERM_KEY);
-          statusEl.textContent = "Akses Bluetooth tidak dibenarkan. Sila benarkan akses Bluetooth pada telefon.";
-          showToast("Akses Bluetooth tidak dibenarkan!", "#ff2a55");
         } else {
           statusEl.textContent = "Ralat imbasan: " + err.message;
         }
