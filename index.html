@@ -1,20 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
-    <script src="./paho-mqtt-min.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-        :root {
-            --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
-            --text-main: #e6edf3; --text-muted: #8b949e;
-            --accent-blue: #00d2ff; --accent-red: #ff3b30;
-            --accent-green: #34c759; --accent-yellow: #ffcc00;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
         body { background-color: var(--bg-dark); color: var(--text-main); font-size: 12px; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; background: #101418; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
         .top-actions { display: flex; align-items: center; gap: 10px; }
@@ -441,8 +425,9 @@
             }
 
             const speed = parseFloat(data.speed ?? 0);
-            const lean = parseFloat(data.roll ?? data.lean ?? 0);
-            const pitch = parseFloat(data.pitch ?? 0);
+            // Pertukaran paksi sensor: Lean Angle (darjah lean kiri/kanan) membaca pitch, dan PITCH (BRAKE +Pitch & THROTTLE -Pitch) membaca roll/lean
+            const lean = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+            const pitch = parseFloat(data.roll ?? data.lean ?? 0) || 0;
             const latG = parseFloat(data.latG ?? 0);
             const lonG = parseFloat(data.lonG ?? 0);
             const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG));
@@ -450,25 +435,6 @@
 
             updateMotoGPGauge(lean, speed);
             updateGyroLevel(Math.abs(lean));
-
-            if (data.maxLeft !== undefined) {
-                const incomingLeft = Math.abs(parseFloat(data.maxLeft));
-                if (incomingLeft > maxLeftLean) {
-                    maxLeftLean = incomingLeft;
-                    document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
-                    document.getElementById('maxLeftText').innerText = maxLeftLean.toFixed(1) + '°';
-                    updateGyroLevel(maxLeftLean);
-                }
-            }
-            if (data.maxRight !== undefined) {
-                const incomingRight = Math.abs(parseFloat(data.maxRight));
-                if (incomingRight > maxRightLean) {
-                    maxRightLean = incomingRight;
-                    document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
-                    document.getElementById('maxRightText').innerText = maxRightLean.toFixed(1) + '°';
-                    updateGyroLevel(maxRightLean);
-                }
-            }
 
             document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
             document.getElementById('vaGforce').innerText = gforce.toFixed(2) + 'G';
@@ -672,8 +638,8 @@
                     sd: true,
                     gps_valid: true,
                     speed: Math.abs(Math.sin(simAngle) * 145) + 35,
-                    lean: Math.sin(simAngle * 1.5) * 90,
-                    pitch: Math.cos(simAngle * 2) * 24,
+                    pitch: Math.sin(simAngle * 1.5) * 90,
+                    lean: Math.cos(simAngle * 2) * 24,
                     gforce: Math.sin(simAngle * 1.5) * 1.1,
                     lat: 3.157900 + Math.sin(simAngle) * 0.0025,
                     lng: 101.711600 + Math.cos(simAngle) * 0.0035
