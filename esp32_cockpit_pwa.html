@@ -79,20 +79,31 @@
     .substat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; }
     .substat-val { font-size: 15px; font-weight: 800; color: var(--text-main); margin-top: 2px; }
 
-    /* PITCH BRAKING & ACCELERATE BARS */
-    .pitch-bars-wrap {
-      width: 100%; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
-      display: flex; flex-direction: column; gap: 8px;
+    /* SPEED & PITCH STAGE WITH VERTICAL BARS */
+    .speed-pitch-stage {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .pitch-bar-row { display: flex; align-items: center; gap: 8px; }
-    .pitch-bar-label { width: 132px; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; }
-    .pitch-bar-track {
-      flex: 1; height: 10px; background: #090d14; border: 1px solid var(--border);
-      border-radius: 999px; overflow: hidden;
+    .speed-pitch-stage .gauge-svg { flex: 1; max-width: 245px; }
+    .vertical-pitch-bars {
+      display: flex; gap: 10px; align-items: stretch; height: 156px; padding: 4px 2px;
     }
-    .pitch-bar-fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.1s linear; }
-    .pitch-bar-fill-accel { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.1s linear; }
-    .pitch-bar-pct { width: 42px; text-align: right; font-size: 11px; font-weight: 800; font-family: monospace; color: var(--text-main); }
+    .vbar-col {
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 44px;
+    }
+    .vbar-tag { font-size: 9px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; text-align: center; line-height: 1.15; }
+    .vbar-track {
+      position: relative; width: 14px; flex: 1; margin: 4px 0;
+      background: #090d14; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+    }
+    .vbar-fill-brake {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+      background: var(--accent-red); transition: height 0.1s linear;
+    }
+    .vbar-fill-accel {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+      background: var(--accent-green); transition: height 0.1s linear;
+    }
+    .vbar-val { font-size: 10px; font-weight: 800; font-family: monospace; color: var(--text-main); }
 
     /* SENSOR METRICS GRID */
     .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -227,26 +238,29 @@
       <!-- RIGHT GAUGE: GPS SPEED & PITCH -->
       <div class="gauge-card">
         <div class="gauge-title">GPS SPEED & PITCH</div>
-        <svg class="gauge-svg" viewBox="0 0 260 180">
-          <path d="M 30 140 A 100 100 0 0 1 230 140" fill="none" stroke="#1c273a" stroke-width="16" stroke-linecap="round"/>
-          <path id="speedArc" d="M 30 140 A 100 100 0 0 1 30 140" fill="none" stroke="#ff2a55" stroke-width="16" stroke-linecap="round"/>
-          <line x1="130" y1="30" x2="130" y2="50" stroke="#8b9bb4" stroke-width="2"/>
-          <text id="speedValText" x="130" y="114" text-anchor="middle" fill="#ffffff" font-size="38" font-weight="900">0.0</text>
-          <text x="130" y="133" text-anchor="middle" fill="#ff2a55" font-size="11" font-weight="700" letter-spacing="2">KM/H</text>
-          <text id="pitchGaugeText" x="130" y="150" text-anchor="middle" fill="#00f0ff" font-size="11" font-weight="800" letter-spacing="1">PITCH: 0.0°</text>
-          <text x="28" y="165" fill="#8b9bb4" font-size="11" font-weight="700">0</text>
-          <text x="232" y="165" text-anchor="end" fill="#8b9bb4" font-size="11" font-weight="700">300</text>
-        </svg>
-        <div class="pitch-bars-wrap">
-          <div class="pitch-bar-row">
-            <span class="pitch-bar-label" style="color: var(--accent-red);">BRAKING (+PITCH)</span>
-            <div class="pitch-bar-track"><div class="pitch-bar-fill-brake" id="pitchBrakeBar"></div></div>
-            <span class="pitch-bar-pct" id="pitchBrakePct">0%</span>
-          </div>
-          <div class="pitch-bar-row">
-            <span class="pitch-bar-label" style="color: var(--accent-green);">ACCELERATE (-PITCH)</span>
-            <div class="pitch-bar-track"><div class="pitch-bar-fill-accel" id="pitchAccelBar"></div></div>
-            <span class="pitch-bar-pct" id="pitchAccelPct">0%</span>
+        <div class="speed-pitch-stage">
+          <svg class="gauge-svg" viewBox="0 0 260 180">
+            <path d="M 30 140 A 100 100 0 0 1 230 140" fill="none" stroke="#1c273a" stroke-width="16" stroke-linecap="round"/>
+            <path id="speedArc" d="M 130 40 A 100 100 0 0 1 130 40" fill="none" stroke="#ff2a55" stroke-width="16" stroke-linecap="round"/>
+            <line x1="130" y1="28" x2="130" y2="52" stroke="#ffffff" stroke-width="2.5"/>
+            <text id="speedValText" x="130" y="112" text-anchor="middle" fill="#ffffff" font-size="36" font-weight="900">0.0</text>
+            <text x="130" y="130" text-anchor="middle" fill="#ff2a55" font-size="10" font-weight="700" letter-spacing="2">KM/H</text>
+            <text id="pitchGaugeText" x="130" y="147" text-anchor="middle" fill="#00f0ff" font-size="11" font-weight="800" letter-spacing="1">PITCH: 0.0°</text>
+            <text x="28" y="165" fill="#ff2a55" font-size="10" font-weight="800">+PITCH</text>
+            <text x="232" y="165" text-anchor="end" fill="#00e676" font-size="10" font-weight="800">-PITCH</text>
+          </svg>
+
+          <div class="vertical-pitch-bars">
+            <div class="vbar-col">
+              <span class="vbar-tag" style="color: var(--accent-red);">BRK<br>+P</span>
+              <div class="vbar-track"><div class="vbar-fill-brake" id="pitchBrakeBar"></div></div>
+              <span class="vbar-val" id="pitchBrakePct">0%</span>
+            </div>
+            <div class="vbar-col">
+              <span class="vbar-tag" style="color: var(--accent-green);">ACC<br>-P</span>
+              <div class="vbar-track"><div class="vbar-fill-accel" id="pitchAccelBar"></div></div>
+              <span class="vbar-val" id="pitchAccelPct">0%</span>
+            </div>
           </div>
         </div>
         <div class="gauge-substats">
@@ -259,8 +273,8 @@
             <div class="substat-val" id="pitchVal">0.0°</div>
           </div>
           <div class="substat-box">
-            <div class="substat-label">GYRO CLASS</div>
-            <div class="substat-val" id="satsVal">0° UPRIGHT</div>
+            <div class="substat-label">GPS SATS</div>
+            <div class="substat-val" id="satsVal">0</div>
           </div>
         </div>
       </div>
@@ -589,7 +603,6 @@
     let lastRawPitch = 0;
     let maxLeanLeft = 0;
     let maxLeanRight = 0;
-    let maxGyroLean = 0;
     let topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
@@ -1094,24 +1107,13 @@
     })();
 
     // ================= GAUGES & TELEMETRY RENDERER (ALIGNED WITH index.txt) =================
-    function getGyroClassification(absVal) {
-      if (absVal >= 64) return "MotoGP";
-      if (absVal >= 61) return "SBK";
-      if (absVal >= 55) return "Super Sport";
-      if (absVal >= 50) return "Street Bike";
-      if (absVal >= 40) return "Scooter";
-      return "UPRIGHT";
-    }
-
     function applyLocalTareCalibration() {
       leanZeroOffset = lastRawLean;
       pitchZeroOffset = lastRawPitch;
       maxLeanLeft = 0;
       maxLeanRight = 0;
-      maxGyroLean = 0;
       document.getElementById("maxLeanL").textContent = "0.0°";
       document.getElementById("maxLeanR").textContent = "0.0°";
-      document.getElementById("satsVal").textContent = "0° UPRIGHT";
       updatePitchGaugeAndBars(0);
     }
 
@@ -1134,6 +1136,7 @@
     function updatePitchGaugeAndBars(pitchDeg) {
       const safePitch = Number.isFinite(pitchDeg) ? pitchDeg : 0;
       const maxPitch = TELEMETRY_CONFIG.pitchMaxDeg;
+      const clampedPitch = Math.max(-maxPitch, Math.min(maxPitch, safePitch));
 
       let brakePct = 0;
       let accelPct = 0;
@@ -1149,19 +1152,21 @@
       pitchGaugeEl.textContent = `PITCH: ${signStr}`;
       pitchGaugeEl.setAttribute("fill", safePitch > 0 ? "#ff2a55" : (safePitch < 0 ? "#00e676" : "#00f0ff"));
 
-      document.getElementById("pitchBrakeBar").style.width = `${brakePct}%`;
+      document.getElementById("pitchBrakeBar").style.height = `${brakePct}%`;
       document.getElementById("pitchBrakePct").textContent = `${brakePct}%`;
 
-      document.getElementById("pitchAccelBar").style.width = `${accelPct}%`;
+      document.getElementById("pitchAccelBar").style.height = `${accelPct}%`;
       document.getElementById("pitchAccelPct").textContent = `${accelPct}%`;
-    }
 
-    function updateGyroLevel(absVal) {
-      if (absVal > maxGyroLean) {
-        maxGyroLean = absVal;
+      // Pitch arc starting from top center (0 deg) and moving down-left for +Pitch or down-right for -Pitch
+      const pitchArcEl = document.getElementById("speedArc");
+      const pitchAngleSvg = -(clampedPitch / maxPitch) * 90;
+      if (pitchAngleSvg >= 0) {
+        pitchArcEl.setAttribute("d", describeArc(130, 140, 100, 0, pitchAngleSvg));
+      } else {
+        pitchArcEl.setAttribute("d", describeArc(130, 140, 100, pitchAngleSvg, 0));
       }
-      const cls = getGyroClassification(maxGyroLean);
-      document.getElementById("satsVal").textContent = `${maxGyroLean.toFixed(1)}° ${cls}`;
+      pitchArcEl.setAttribute("stroke", safePitch > 0 ? "#ff2a55" : (safePitch < 0 ? "#00e676" : "#ff2a55"));
     }
 
     function polarToCartesian(cx, cy, r, angleDeg) {
@@ -1191,12 +1196,13 @@
       const rawLng = parseFloat(d.lng ?? d.lon);
       const hasValidCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
       const isGpsValid = (d.gps_valid !== false) && hasValidCoords;
+      const sats = parseInt(d.sats, 10) || 0;
 
       const dot = document.getElementById("liveDot");
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
-      // Lean Gauge (-90 to +90 deg, matching index.txt sensitivity & 64° red threshold)
+      // Lean Gauge (-90 to +90 deg)
       const leanAngleSvg = (lean / TELEMETRY_CONFIG.leanMaxDeg) * 90;
       const leanArcEl = document.getElementById("leanArc");
       if (leanAngleSvg >= 0) {
@@ -1214,7 +1220,6 @@
         if (incL > maxLeanLeft) {
           maxLeanLeft = incL;
           document.getElementById("maxLeanL").textContent = `${maxLeanLeft.toFixed(1)}°`;
-          updateGyroLevel(maxLeanLeft);
         }
       }
       if (d.maxRight !== undefined) {
@@ -1222,7 +1227,6 @@
         if (incR > maxLeanRight) {
           maxLeanRight = incR;
           document.getElementById("maxLeanR").textContent = `${maxLeanRight.toFixed(1)}°`;
-          updateGyroLevel(maxLeanRight);
         }
       }
 
@@ -1233,12 +1237,8 @@
         maxLeanRight = absLean;
         document.getElementById("maxLeanR").textContent = `${maxLeanRight.toFixed(1)}°`;
       }
-      updateGyroLevel(absLean);
 
-      // Speed Gauge (0 to 300 km/h)
-      const clampedSpd = Math.max(0, Math.min(TELEMETRY_CONFIG.speedMaxKmh, speed));
-      const spdAngleSvg = -90 + (clampedSpd / TELEMETRY_CONFIG.speedMaxKmh) * 180;
-      document.getElementById("speedArc").setAttribute("d", describeArc(130, 140, 100, -90, spdAngleSvg));
+      // Speed & Pitch Gauge (arc driven by pitch from top center: +Pitch down-left, -Pitch down-right)
       document.getElementById("speedValText").textContent = speed.toFixed(1);
 
       if (speed > topSpeed) {
@@ -1247,6 +1247,7 @@
       }
 
       updatePitchGaugeAndBars(pitch);
+      document.getElementById("satsVal").textContent = sats;
 
       // Grid Metrics
       document.getElementById("latGVal").textContent = latG.toFixed(2);
@@ -1256,7 +1257,7 @@
         ? `${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}`
         : "NO GPS FIX";
 
-      // SD Status (matching index.txt sd boolean)
+      // SD Status
       const sdPill = document.getElementById("sdPill");
       if (d.sd === true) {
         sdPill.textContent = "SD: READY";
@@ -1276,10 +1277,8 @@
     function resetMaxLean() {
       maxLeanLeft = 0;
       maxLeanRight = 0;
-      maxGyroLean = 0;
       document.getElementById("maxLeanL").textContent = "0.0°";
       document.getElementById("maxLeanR").textContent = "0.0°";
-      document.getElementById("satsVal").textContent = "0° UPRIGHT";
     }
 
     // ================= WAVEFORM CANVAS =================
