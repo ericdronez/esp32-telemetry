@@ -714,7 +714,7 @@
         } catch (e) {}
       }
 
-      statusEl.textContent = "🔍 Mengimbas peranti Bluetooth di sekitar telefon...";
+      statusEl.textContent = "🔍 Membuka pemilih peranti Bluetooth sistem Android...";
       discoveredBleMap.clear();
 
       try {
@@ -729,30 +729,6 @@
             });
           });
           renderBleDeviceList();
-        }
-
-        if (navigator.bluetooth.requestLEScan) {
-          const scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true });
-          const onAdv = (event) => {
-            const dev = event.device;
-            const devName = event.name || dev.name || "";
-            if (devName) {
-              discoveredBleMap.set(dev.id, {
-                id: dev.id,
-                name: devName,
-                rssi: event.rssi,
-                device: dev
-              });
-              renderBleDeviceList();
-            }
-          };
-          navigator.bluetooth.addEventListener("advertisementreceived", onAdv);
-          setTimeout(() => {
-            try { scan.stop(); } catch (e) {}
-            navigator.bluetooth.removeEventListener("advertisementreceived", onAdv);
-            statusEl.textContent = `Imbasan selesai (${discoveredBleMap.size} peranti ditemui). Klik pada ESP32 untuk sambung.`;
-          }, 6000);
-          return;
         }
 
         const selectedDevice = await navigator.bluetooth.requestDevice({
@@ -773,7 +749,7 @@
         }
       } catch (err) {
         if (err.name === "NotFoundError") {
-          statusEl.textContent = "Imbasan dibatalkan atau tiada peranti dipilih pada dialog sistem.";
+          statusEl.textContent = "Dialog Bluetooth ditutup/tiada peranti dipilih. Pastikan Location (GPS) telefon ON, kebenaran Location untuk Chrome/App dibenarkan, dan ESP32 sedang menyiarkan BLE.";
         } else if (err.name === "NotAllowedError" || err.name === "SecurityError") {
           localStorage.removeItem(STORAGE_BLE_PERM_KEY);
           statusEl.textContent = "Akses Bluetooth tidak dibenarkan atau tiada isyarat gerak balas pengguna. Sila tekan 'Imbas Peranti Sekitar' dan benarkan akses.";
