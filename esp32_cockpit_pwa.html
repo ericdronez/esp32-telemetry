@@ -407,11 +407,38 @@
   <div id="toast"></div>
 
   <script>
-    // ================= PWA DYNAMIC MANIFEST, SERVICE WORKER & ANDROID INSTALL =================
+    // ================= PWA DYNAMIC MANIFEST (PNG ICONS), SERVICE WORKER & ANDROID INSTALL =================
     let deferredInstallPrompt = null;
+
+    function createPngIconDataUrl(size) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = Math.max(6, Math.round(size * 0.06));
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff2a55';
+      ctx.font = `bold ${Math.round(size * 0.28)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('GP', size / 2, size / 2 + Math.round(size * 0.02));
+      return c.toDataURL('image/png');
+    }
 
     function isStandaloneApp() {
       return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function isChromeAndroid() {
+      const ua = navigator.userAgent || '';
+      return /Android/i.test(ua) && /Chrome\//i.test(ua) && !/SamsungBrowser|OPR|EdgA|Firefox/i.test(ua);
     }
 
     function refreshInstallButtonVisibility() {
@@ -421,30 +448,28 @@
     }
 
     (function setupAndroidPwa() {
-      const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="38" fill="#070a0f"/><circle cx="96" cy="96" r="66" fill="none" stroke="#00f0ff" stroke-width="14"/><text x="96" y="112" text-anchor="middle" fill="#ff2a55" font-size="54" font-family="sans-serif" font-weight="bold">GP</text></svg>';
-      const iconDataUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
+      const icon192 = createPngIconDataUrl(192);
+      const icon512 = createPngIconDataUrl(512);
 
       const appleIcon = document.createElement('link');
       appleIcon.rel = 'apple-touch-icon';
-      appleIcon.href = iconDataUrl;
+      appleIcon.href = icon192;
       document.head.appendChild(appleIcon);
 
+      const startUrl = window.location.href.split('#')[0];
       const manifest = {
-        id: "/motogp-telemetry-cockpit-pro",
         name: "MotoGP Telemetry Cockpit Pro",
         short_name: "MotoGP Telemetry",
         description: "Aplikasi Telemetri MotoGP ESP32 BLE & EMQX MQTT",
-        start_url: "./",
+        start_url: startUrl,
         scope: "./",
         display: "standalone",
-        display_override: ["standalone", "window-controls-overlay"],
         orientation: "any",
         background_color: "#070a0f",
         theme_color: "#070a0f",
-        categories: ["utilities", "sports"],
         icons: [
-          { src: iconDataUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-          { src: iconDataUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+          { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" }
         ]
       };
       const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
@@ -457,19 +482,15 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         const swCode = `
-          const CACHE_NAME = 'motogp-cockpit-v1';
-          self.addEventListener('install', (e) => {
+          self.addEventListener('install', (event) => {
             self.skipWaiting();
-            e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(['./']).catch(() => {})));
           });
-          self.addEventListener('activate', (e) => {
-            e.waitUntil(self.clients.claim());
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(self.clients.claim());
           });
-          self.addEventListener('fetch', (e) => {
-            if (e.request.method !== 'GET') return;
-            e.respondWith(
-              fetch(e.request).catch(() => caches.match(e.request))
-            );
+          self.addEventListener('fetch', (event) => {
+            if (event.request.method !== 'GET') return;
+            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
           });
         `;
         const swBlob = new Blob([swCode], { type: 'application/javascript' });
@@ -500,8 +521,8 @@
         return;
       }
 
-      if (location.protocol === 'file:') {
-        showToast("Untuk pasang sebagai App Android, buka fail ini melalui pautan HTTPS / web server di Chrome.", "#ffab00");
+      if (!isChromeAndroid()) {
+        showToast("Untuk install App di Android, buka pautan ini guna Google Chrome (bukan Samsung Internet), lalu pilih 'Add to Home screen' / 'Install app'.", "#ffab00");
       } else {
         showToast("Tekan menu Chrome (⋮) di atas kanan > 'Add to Home screen' atau 'Install app'.", "#00f0ff");
       }
@@ -537,7 +558,7 @@
       t.style.borderLeftColor = color;
       t.classList.add("show");
       clearTimeout(t._timer);
-      t._timer = setTimeout(() => t.classList.remove("show"), 3200);
+      t._timer = setTimeout(() => t.classList.remove("show"), 3600);
     }
 
     // ================= BLUETOOTH SYSTEM PERMISSION NOTIFICATION & SCANNER =================
