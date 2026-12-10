@@ -8,9 +8,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="https://unpkg.com" />
-  <script src="https://unpkg.com"></script>
-  <script src="https://unpkg.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg-dark: #070a0f;
@@ -64,7 +64,7 @@
     .substat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; }
     .substat-val { font-size: 15px; font-weight: 800; color: var(--text-main); margin-top: 2px; }
 
-    /* VISUAL ANALYSIS: LEAN ANGLE & PITCH (100% MENIRU index(ok).html) */
+    /* VISUAL ANALYSIS: LEAN ANGLE & PITCH (MENGIKUT index.txt) */
     .visual-analysis-box {
       background: var(--bg-panel);
       border: 1px solid var(--border);
@@ -72,7 +72,7 @@
       padding: 16px 18px;
       position: relative;
       display: grid;
-      grid-template-columns: 205px 185px 1fr;
+      grid-template-columns: 205px 210px 1fr;
       align-items: center;
       gap: 18px;
       min-height: 182px;
@@ -186,11 +186,9 @@
       color: var(--text-main); padding: 12px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
       box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 3000; opacity: 0; pointer-events: none; transition: 0.3s;
     }
-#toast.show { opacity: 1; }
-    ---
-
-### BAHAGIAN 2 / 5 (`<body>`, Header, Visual Analysis Gauge & Bars, Metrics, Waveform, Map, Lap Timer & Modals)
-```html
+    #toast.show { opacity: 1; }
+  </style>
+</head>
 <body>
 
   <!-- TOP HEADER -->
@@ -217,7 +215,7 @@
   <!-- MAIN CONTENT -->
   <main class="container">
 
-    <!-- VISUAL ANALYSIS: LEAN ANGLE & PITCH (100% MENIRU index(ok).html) -->
+    <!-- VISUAL ANALYSIS: LEAN ANGLE & PITCH (MENGIKUT DATA & REKABENTUK index.txt) -->
     <section class="visual-analysis-box">
       <div class="va-tag">Visual Analysis</div>
 
@@ -247,6 +245,7 @@
         <div class="stat-row"><span>Current Pitch:</span><span class="stat-val" id="vaPitch">0.0°</span></div>
         <div class="stat-row"><span>Max Left:</span><span class="stat-val" style="color:var(--accent-cyan)" id="vaMaxLeft">0.0°</span></div>
         <div class="stat-row"><span>Max Right:</span><span class="stat-val" style="color:var(--accent-red)" id="vaMaxRight">0.0°</span></div>
+        <div class="stat-row"><span>Max Gyro Level:</span><span class="stat-val" style="color:var(--accent-amber)" id="maxGyroLevelText">0° UPRIGHT</span></div>
         <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-amber)" id="vaTopSpeed">0.0 km/h</span></div>
         <div class="stat-row">
           <span>Max Pitch:</span>
@@ -256,7 +255,8 @@
             <option value="45">45°</option>
           </select>
         </div>
-        <div style="display:flex; justify-content:flex-end;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2px;">
+          <span style="font-size:11px; color:var(--text-dim);">GPS Sats: <b id="satsVal" style="color:var(--text-main);">0</b></span>
           <button class="btn" style="padding:3px 8px; font-size:10px;" onclick="resetMaxLean()">RESET MAX</button>
         </div>
       </div>
@@ -381,32 +381,69 @@
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <div class="modal-header">
-    ⚙️ KONFIGURASI ESP32 WIFI & EMQX MQTT
-×
-1. SAMBUNGAN WI-FI ESP32
-📡 SCAN WIFI
+        <h3>⚙️ KONFIGURASI ESP32 WIFI & EMQX MQTT</h3>
+        <button class="close-btn" onclick="closeSettingsModal()">&times;</button>
+      </div>
 
+      <!-- WIFI SECTION -->
+      <div style="margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:12px; color:var(--accent-cyan);">1. SAMBUNGAN WI-FI ESP32</strong>
+          <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
+        </div>
+        <div class="scan-list" id="wifiListBox" style="max-height:120px; margin-bottom:10px; display:none;"></div>
+        <div class="form-group">
+          <label>Wi-Fi SSID</label>
+          <input type="text" id="cfgWifiSsid" class="form-control" placeholder="Nama Hotspot / Wi-Fi" />
+        </div>
+        <div class="form-group">
+          <label>Wi-Fi Password</label>
+          <input type="password" id="cfgWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" />
+        </div>
+        <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="saveWifiToEsp()">💾 HANTAR & SAMBUNG WI-FI</button>
+      </div>
 
-Wi-Fi SSID
-Wi-Fi Password
-💾 HANTAR & SAMBUNG WI-FI
-2. EMQX CLOUD MQTT BROKER
-Broker Host (Contoh: xxxxx.ala.asia-southeast1.emqxsl.com)
-ESP32 TLS Port
-Web App WSS Port
-MQTT Username
-MQTT Password
-MQTT Topic
-📡 HANTAR KE ESP32
-🌐 CONNECT WEB MQTT
+      <!-- MQTT SECTION -->
+      <div>
+        <strong style="font-size:12px; color:var(--accent-cyan); display:block; margin-bottom:8px;">2. EMQX CLOUD MQTT BROKER</strong>
+        <div class="form-group">
+          <label>Broker Host (Contoh: xxxxx.ala.asia-southeast1.emqxsl.com)</label>
+          <input type="text" id="cfgMqttBroker" class="form-control" placeholder="broker.emqx.io" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="form-group">
+            <label>ESP32 TLS Port</label>
+            <input type="number" id="cfgMqttPort" class="form-control" value="8883" />
+          </div>
+          <div class="form-group">
+            <label>Web App WSS Port</label>
+            <input type="number" id="cfgMqttWssPort" class="form-control" value="8084" />
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="form-group">
+            <label>MQTT Username</label>
+            <input type="text" id="cfgMqttUser" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>MQTT Password</label>
+            <input type="password" id="cfgMqttPass" class="form-control" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>MQTT Topic</label>
+          <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="saveMqttToEsp()">📡 HANTAR KE ESP32</button>
+          <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectWebMqtt()">🌐 CONNECT WEB MQTT</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
+  <div id="toast"></div>
 
-
-
----
-
-### BAHAGIAN 3 / 5 (`<script>` PWA, Android Install, Pemalar BLE & Pengurusan Kebenaran Bluetooth)
-```html
   <script>
     // ================= PWA DYNAMIC MANIFEST (PNG ICONS), SERVICE WORKER & ANDROID INSTALL =================
     let deferredInstallPrompt = null;
@@ -552,6 +589,7 @@ MQTT Topic
 
     let maxLeftLean = 0;
     let maxRightLean = 0;
+    let maxGyroLean = 0;
     let topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
@@ -639,7 +677,8 @@ MQTT Topic
       renderBleDeviceList();
       showToast("Memori peranti BLE dipadam.", "#ffab00");
     }
-          function renderBleDeviceList() {
+
+    function renderBleDeviceList() {
       const listEl = document.getElementById("bleDeviceList");
       const savedRaw = localStorage.getItem(STORAGE_BLE_KEY);
       const savedObj = savedRaw ? JSON.parse(savedRaw) : null;
@@ -882,9 +921,11 @@ MQTT Topic
       if (
         data.type === "DATA" ||
         data.speed !== undefined ||
+        data.speed_kmh !== undefined ||
         data.roll !== undefined ||
         data.lean !== undefined ||
-        data.pitch !== undefined
+        data.pitch !== undefined ||
+        data.pitch_deg !== undefined
       ) {
         updateTelemetryDashboard(data);
       } else if (data.type === "WIFI_SCAN_START") {
@@ -893,140 +934,159 @@ MQTT Topic
         box.innerHTML = `<div class="scan-item" style="font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi...</div>`;
       } else if (data.type === "WIFI_LIST") {
         renderWifiList(data.networks || []);
-} else if (data.type === "WIFI_CONNECTING") {
-showToast("ESP32 menyambung ke Wi-Fi: " + data.ssid, "#ffab00");
-} else if (data.type === "WIFI_CONNECTED") {
-const wifiPill = document.getElementById("wifiPill");
-wifiPill.textContent = WIFI: ${data.ssid};
-wifiPill.classList.add("active");
-showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676");
-if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-bleDevice.gatt.disconnect();
-}
-if (data.broker) {
-document.getElementById("cfgMqttBroker").value = data.broker;
-document.getElementById("cfgMqttUser").value = data.user || "";
-document.getElementById("cfgMqttTopic").value = data.topic || "telemetry_ride";
-openSettingsModal();
-connectWebMqtt();
-}
-} else if (data.type === "WIFI_FAILED") {
-showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55");
-} else if (data.type === "MQTT_CONNECTED") {
-const mqttPill = document.getElementById("mqttPill");
-mqttPill.textContent = "MQTT: ONLINE";
-mqttPill.classList.add("active");
-showToast("✅ ESP32 MQTT Connected!", "#00e676");
-} else if (data.type === "STATUS_INFO") {
-if (data.wifi) {
-const wifiPill = document.getElementById("wifiPill");
-wifiPill.textContent = WIFI: ${data.ssid};
-wifiPill.classList.add("active");
-}
-if (data.broker) document.getElementById("cfgMqttBroker").value = data.broker;
-if (data.user) document.getElementById("cfgMqttUser").value = data.user;
-if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
-} else if (data.type === "STATUS") {
-showToast(data.msg, "#00f0ff");
-}
-}
-// ================= WIFI & MQTT SETTINGS FUNCTIONS =================
-function openSettingsModal() {
-document.getElementById("settingsModal").classList.add("open");
-}
-function closeSettingsModal() {
-document.getElementById("settingsModal").classList.remove("open");
-}
-function requestEspWifiScan() {
-sendBleCmd({ cmd: "SCAN_WIFI" });
-}
-function renderWifiList(networks) {
-const box = document.getElementById("wifiListBox");
-box.style.display = "block";
-if (!networks.length) {
-box.innerHTML = <div class="scan-item" style="font-size:12px;">Tiada Wi-Fi ditemui.</div>;
-return;
-}
-box.innerHTML = networks.map(n => <div class="scan-item" onclick="document.getElementById('cfgWifiSsid').value='${n.s.replace(/'/g, "\\'")}'"> <span class="scan-item-title">${n.s}</span> <span class="scan-item-sub">${n.r} dBm ${n.e ? '🔒' : '🔓'}</span> </div>).join("");
-}
-function saveWifiToEsp() {
-const ssid = document.getElementById("cfgWifiSsid").value.trim();
-const pass = document.getElementById("cfgWifiPass").value;
-if (!ssid) {
-showToast("Sila masukkan nama Wi-Fi (SSID)!", "#ff2a55");
-return;
-}
-sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
-showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
-}
-function saveMqttToEsp() {
-const broker = document.getElementById("cfgMqttBroker").value.trim();
-const port = parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883;
-const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
-const user = document.getElementById("cfgMqttUser").value.trim();
-const pass = document.getElementById("cfgMqttPass").value;
-const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
-localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ broker, port, wssPort, user, pass, topic }));
-sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
-showToast("Tetapan MQTT dihantar ke ESP32!", "#00f0ff");
-}
-function connectWebMqtt() {
-const broker = document.getElementById("cfgMqttBroker").value.trim();
-const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
-const user = document.getElementById("cfgMqttUser").value.trim();
-const pass = document.getElementById("cfgMqttPass").value;
-const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
-if (!broker) {
-showToast("Sila masukkan alamat EMQX Broker!", "#ff2a55");
-return;
-}
-localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({
-broker,
-port: parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883,
-wssPort,
-user,
-pass,
-topic
-}));
-if (mqttClient) {
-try { mqttClient.end(true); } catch (e) {}
-}
-const url = /^wss?:///i.test(broker) ? broker : wss://${broker}:${wssPort}/mqtt;
-const clientId = "WebCockpit_" + Math.random().toString(16).slice(2, 8);
-mqttClient = mqtt.connect(url, { clientId, username: user, password: pass, reconnectPeriod: 4000 });
-mqttClient.on("connect", () => {
-const pill = document.getElementById("mqttPill");
-pill.textContent = "MQTT: LIVE";
-pill.classList.add("active");
-mqttClient.subscribe(topic);
-closeSettingsModal();
-showToast("🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676");
-});
-mqttClient.on("message", (_t, payload) => {
-processIncomingJson(payload.toString());
-});
-mqttClient.on("error", (err) => {
-showToast("Ralat Web MQTT: " + err.message, "#ff2a55");
-});
-}
-(function loadSavedMqttConfig() {
-const raw = localStorage.getItem(STORAGE_MQTT_KEY);
-if (!raw) return;
-try {
-const cfg = JSON.parse(raw);
-if (cfg.broker) document.getElementById("cfgMqttBroker").value = cfg.broker;
-if (cfg.port) document.getElementById("cfgMqttPort").value = cfg.port;
-if (cfg.wssPort) document.getElementById("cfgMqttWssPort").value = cfg.wssPort;
-if (cfg.user) document.getElementById("cfgMqttUser").value = cfg.user;
-if (cfg.pass) document.getElementById("cfgMqttPass").value = cfg.pass;
-if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
-} catch (e) {}
-})();
-  ---
+      } else if (data.type === "WIFI_CONNECTING") {
+        showToast("ESP32 menyambung ke Wi-Fi: " + data.ssid, "#ffab00");
+      } else if (data.type === "WIFI_CONNECTED") {
+        const wifiPill = document.getElementById("wifiPill");
+        wifiPill.textContent = `WIFI: ${data.ssid}`;
+        wifiPill.classList.add("active");
+        showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676");
 
-### BAHAGIAN 5 / 5 (Meter Lean Angle & Pitch `index(ok).html`, Waveform Canvas, Leaflet GPS Map & Lap Timer hingga `</html>`)
-```html
-    // ================= SENSOR LEAN ANGLE & PITCH (100% MENIRU index(ok).html) =================
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+          bleDevice.gatt.disconnect();
+        }
+        if (data.broker) {
+          document.getElementById("cfgMqttBroker").value = data.broker;
+          document.getElementById("cfgMqttUser").value = data.user || "";
+          document.getElementById("cfgMqttTopic").value = data.topic || "telemetry_ride";
+          openSettingsModal();
+          connectWebMqtt();
+        }
+      } else if (data.type === "WIFI_FAILED") {
+        showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55");
+      } else if (data.type === "MQTT_CONNECTED") {
+        const mqttPill = document.getElementById("mqttPill");
+        mqttPill.textContent = "MQTT: ONLINE";
+        mqttPill.classList.add("active");
+        showToast("✅ ESP32 MQTT Connected!", "#00e676");
+      } else if (data.type === "STATUS_INFO") {
+        if (data.wifi) {
+          const wifiPill = document.getElementById("wifiPill");
+          wifiPill.textContent = `WIFI: ${data.ssid}`;
+          wifiPill.classList.add("active");
+        }
+        if (data.broker) document.getElementById("cfgMqttBroker").value = data.broker;
+        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
+        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
+      } else if (data.type === "STATUS") {
+        showToast(data.msg, "#00f0ff");
+      }
+    }
+
+    // ================= WIFI & MQTT SETTINGS FUNCTIONS =================
+    function openSettingsModal() {
+      document.getElementById("settingsModal").classList.add("open");
+    }
+
+    function closeSettingsModal() {
+      document.getElementById("settingsModal").classList.remove("open");
+    }
+
+    function requestEspWifiScan() {
+      sendBleCmd({ cmd: "SCAN_WIFI" });
+    }
+
+    function renderWifiList(networks) {
+      const box = document.getElementById("wifiListBox");
+      box.style.display = "block";
+      if (!networks.length) {
+        box.innerHTML = `<div class="scan-item" style="font-size:12px;">Tiada Wi-Fi ditemui.</div>`;
+        return;
+      }
+      box.innerHTML = networks.map(n => `
+        <div class="scan-item" onclick="document.getElementById('cfgWifiSsid').value='${n.s.replace(/'/g, "\\'")}'">
+          <span class="scan-item-title">${n.s}</span>
+          <span class="scan-item-sub">${n.r} dBm ${n.e ? '🔒' : '🔓'}</span>
+        </div>
+      `).join("");
+    }
+
+    function saveWifiToEsp() {
+      const ssid = document.getElementById("cfgWifiSsid").value.trim();
+      const pass = document.getElementById("cfgWifiPass").value;
+      if (!ssid) {
+        showToast("Sila masukkan nama Wi-Fi (SSID)!", "#ff2a55");
+        return;
+      }
+      sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
+      showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
+    }
+
+    function saveMqttToEsp() {
+      const broker = document.getElementById("cfgMqttBroker").value.trim();
+      const port = parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883;
+      const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
+      const user = document.getElementById("cfgMqttUser").value.trim();
+      const pass = document.getElementById("cfgMqttPass").value;
+      const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
+
+      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ broker, port, wssPort, user, pass, topic }));
+      sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
+      showToast("Tetapan MQTT dihantar ke ESP32!", "#00f0ff");
+    }
+
+    function connectWebMqtt() {
+      const broker = document.getElementById("cfgMqttBroker").value.trim();
+      const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
+      const user = document.getElementById("cfgMqttUser").value.trim();
+      const pass = document.getElementById("cfgMqttPass").value;
+      const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
+
+      if (!broker) {
+        showToast("Sila masukkan alamat EMQX Broker!", "#ff2a55");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({
+        broker,
+        port: parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883,
+        wssPort,
+        user,
+        pass,
+        topic
+      }));
+
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+      }
+
+      const url = /^wss?:\/\//i.test(broker) ? broker : `wss://${broker}:${wssPort}/mqtt`;
+      const clientId = "WebCockpit_" + Math.random().toString(16).slice(2, 8);
+      mqttClient = mqtt.connect(url, { clientId, username: user, password: pass, reconnectPeriod: 4000 });
+
+      mqttClient.on("connect", () => {
+        const pill = document.getElementById("mqttPill");
+        pill.textContent = "MQTT: LIVE";
+        pill.classList.add("active");
+        mqttClient.subscribe(topic);
+        closeSettingsModal();
+        showToast("🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676");
+      });
+
+      mqttClient.on("message", (_t, payload) => {
+        processIncomingJson(payload.toString());
+      });
+
+      mqttClient.on("error", (err) => {
+        showToast("Ralat Web MQTT: " + err.message, "#ff2a55");
+      });
+    }
+
+    (function loadSavedMqttConfig() {
+      const raw = localStorage.getItem(STORAGE_MQTT_KEY);
+      if (!raw) return;
+      try {
+        const cfg = JSON.parse(raw);
+        if (cfg.broker) document.getElementById("cfgMqttBroker").value = cfg.broker;
+        if (cfg.port) document.getElementById("cfgMqttPort").value = cfg.port;
+        if (cfg.wssPort) document.getElementById("cfgMqttWssPort").value = cfg.wssPort;
+        if (cfg.user) document.getElementById("cfgMqttUser").value = cfg.user;
+        if (cfg.pass) document.getElementById("cfgMqttPass").value = cfg.pass;
+        if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
+      } catch (e) {}
+    })();
+
+    // ================= SENSOR MPU6050: LEAN ANGLE & PITCH (100% MENGIKUT index.txt) =================
     function updateMotoGPGauge(leanDeg, speedKmh) {
       const absLean = Math.min(90, Math.abs(leanDeg));
       const leanEl = document.getElementById('vaLean');
@@ -1079,31 +1139,41 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
       }
     }
 
+    function updateGyroLevel(absVal) {
+      if (absVal > maxGyroLean) {
+        maxGyroLean = absVal;
+        const gyroLevel = maxGyroLean >= 64 ? 'MotoGP' :
+                          maxGyroLean >= 61 ? 'SBK' :
+                          maxGyroLean >= 55 ? 'Super Sport' :
+                          maxGyroLean >= 50 ? 'Street Bike' :
+                          maxGyroLean >= 40 ? 'Scooter' : 'UPRIGHT';
+        document.getElementById('maxGyroLevelText').innerText = maxGyroLean.toFixed(1) + '° ' + gyroLevel;
+      }
+    }
+
     function updateTelemetryDashboard(data) {
-      const speed = parseFloat(data.speed ?? 0);
-      const lean = parseFloat(data.roll ?? data.lean ?? 0);
-      const pitch = parseFloat(data.pitch ?? 0);
-      const latG = parseFloat(data.latG ?? 0);
-      const lonG = parseFloat(data.lonG ?? 0);
-      const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG));
-      const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
-
-      const rawLat = parseFloat(data.lat);
-      const rawLng = parseFloat(data.lng ?? data.lon);
-      const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
-      const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
-
       const dot = document.getElementById("liveDot");
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
+      // Bacaan data MPU6050 100% mengikut processTelemetry(data) dalam index.txt
+      const speed = parseFloat(data.speed ?? data.speed_kmh ?? data.spd ?? 0) || 0;
+      const lean = parseFloat(data.roll ?? data.lean ?? 0) || 0;
+      const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+      const latG = parseFloat(data.latG ?? data.lat_g ?? 0) || 0;
+      const lonG = parseFloat(data.lonG ?? data.lon_g ?? 0) || 0;
+      const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG)) || 0;
+      const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
+
       updateMotoGPGauge(lean, speed);
+      updateGyroLevel(Math.abs(lean));
 
       if (data.maxLeft !== undefined) {
         const incomingLeft = Math.abs(parseFloat(data.maxLeft));
         if (incomingLeft > maxLeftLean) {
           maxLeftLean = incomingLeft;
           document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
+          updateGyroLevel(maxLeftLean);
         }
       }
       if (data.maxRight !== undefined) {
@@ -1111,6 +1181,7 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
         if (incomingRight > maxRightLean) {
           maxRightLean = incomingRight;
           document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
+          updateGyroLevel(maxRightLean);
         }
       }
 
@@ -1124,11 +1195,6 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
         document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
       }
 
-      if (speed > topSpeed) {
-        topSpeed = speed;
-        document.getElementById('vaTopSpeed').innerText = topSpeed.toFixed(1) + ' km/h';
-      }
-
       let brakePct = 0, throttlePct = 0;
       if (pitch > 0) brakePct = Math.min(100, Math.round((pitch / maxPitch) * 100));
       else if (pitch < 0) throttlePct = Math.min(100, Math.round((Math.abs(pitch) / maxPitch) * 100));
@@ -1138,7 +1204,20 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
       document.getElementById('barThrottle').style.width = throttlePct + '%';
       document.getElementById('txtThrottle').innerText = throttlePct + '%';
 
+      if (speed > topSpeed) {
+        topSpeed = speed;
+        document.getElementById('vaTopSpeed').innerText = topSpeed.toFixed(1) + ' km/h';
+      }
+
+      const sats = parseInt(data.sats, 10) || 0;
+      document.getElementById("satsVal").textContent = sats;
+
       // Grid Metrics
+      const rawLat = parseFloat(data.lat);
+      const rawLng = parseFloat(data.lng ?? data.lon);
+      const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
+      const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
+
       document.getElementById("latGVal").textContent = latG.toFixed(2);
       document.getElementById("lonGVal").textContent = lonG.toFixed(2);
       document.getElementById("totalGVal").textContent = gforce.toFixed(2);
@@ -1157,7 +1236,7 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
       }
 
       // Waveform & Map
-      pushWavePoint(Math.max(-TELEMETRY_CONFIG.leanMaxDeg, Math.min(TELEMETRY_CONFIG.leanMaxDeg, lean)), gforce);
+      pushWavePoint(Math.max(-90, Math.min(90, lean)), gforce);
       if (isGpsValid) {
         updateMapLocation(rawLat, rawLng);
       }
@@ -1166,13 +1245,13 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
     function resetMaxLean() {
       maxLeftLean = 0;
       maxRightLean = 0;
-      topSpeed = 0;
-      document.getElementById('vaMaxLeft').innerText = '0.0°';
-      document.getElementById('vaMaxRight').innerText = '0.0°';
-      document.getElementById('vaTopSpeed').innerText = '0.0 km/h';
-      updateMotoGPGauge(0, 0);
+      maxGyroLean = 0;
+      document.getElementById("vaMaxLeft").textContent = "0.0°";
+      document.getElementById("vaMaxRight").textContent = "0.0°";
+      document.getElementById("maxGyroLevelText").textContent = "0° UPRIGHT";
     }
 
+    // Set keadaan permulaan gauge MotoGP (0°, 0 km/j)
     updateMotoGPGauge(0, 0);
 
     // ================= WAVEFORM CANVAS =================
@@ -1279,25 +1358,25 @@ if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
     }
 
     function recordLap() {
-if (lapElapsed === 0) return;
-lapCount++;
-const hist = document.getElementById("lapHistory");
-const entry = Lap ${lapCount}: ${formatMs(lapElapsed)};
-hist.textContent = lapCount === 1 ? entry : ${hist.textContent} | ${entry};
-lapStartTime = Date.now();
-lapElapsed = 0;
-document.getElementById("lapDisplay").textContent = "00:00.00";
-}
-function resetLapTimer() {
-lapRunning = false;
-clearInterval(lapInterval);
-lapElapsed = 0;
-lapCount = 0;
-document.getElementById("btnLapToggle").textContent = "▶ START";
-document.getElementById("lapDisplay").textContent = "00:00.00";
-document.getElementById("lapHistory").textContent = "Tiada rekod pusingan";
-}
+      if (lapElapsed === 0) return;
+      lapCount++;
+      const hist = document.getElementById("lapHistory");
+      const entry = `Lap ${lapCount}: ${formatMs(lapElapsed)}`;
+      hist.textContent = lapCount === 1 ? entry : `${hist.textContent} | ${entry}`;
+      lapStartTime = Date.now();
+      lapElapsed = 0;
+      document.getElementById("lapDisplay").textContent = "00:00.00";
+    }
 
-
-
-```
+    function resetLapTimer() {
+      lapRunning = false;
+      clearInterval(lapInterval);
+      lapElapsed = 0;
+      lapCount = 0;
+      document.getElementById("btnLapToggle").textContent = "▶ START";
+      document.getElementById("lapDisplay").textContent = "00:00.00";
+      document.getElementById("lapHistory").textContent = "Tiada rekod pusingan";
+    }
+  </script>
+</body>
+</html>
