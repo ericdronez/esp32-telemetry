@@ -452,10 +452,7 @@
           <label>MQTT Topic</label>
           <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" placeholder="Contoh: telemetry_ride" />
         </div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="saveMqttToEsp()">📡 HANTAR KE ESP32</button>
-          <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectWebMqtt()">🌐 CONNECT WEB MQTT</button>
-        </div>
+        <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="connectToWeb()">🌐 CONNECT TO WEB</button>
         <button class="btn btn-red" style="width:100%; justify-content:center; margin-top:8px;" onclick="disconnectWifiSetup()">🔌 DISCONNECT</button>
       </div>
     </div>
@@ -1198,10 +1195,9 @@
       }
     }
 
-    async function saveMqttToEsp() {
+    async function connectToWeb() {
       const broker = AUTO_MQTT_HOST;
       const port = AUTO_MQTT_TLS_PORT;
-      const wssPort = AUTO_MQTT_WSS_PORT;
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
@@ -1210,13 +1206,28 @@
       localStorage.setItem("emqx_user", user);
       localStorage.setItem("emqx_topic", topic);
 
-      const ok = await sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
-      if (ok) {
-        showToast("Tetapan MQTT (Auto Broker) dihantar ke ESP32!", "#00f0ff");
+      let sentToEsp = false;
+      const isBleConnected = Boolean(rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
+
+      if (isBleConnected) {
+        try {
+          const encoder = new TextEncoder();
+          await rxChar.writeValue(encoder.encode(JSON.stringify({ cmd: "SET_MQTT", broker, port, user, pass, topic })));
+          sentToEsp = true;
+          showToast("📡 Tetapan MQTT dihantar ke ESP32 & menyambung ke Web...", "#00f0ff");
+        } catch (err) {
+          showToast("⚠️ Gagal hantar ke ESP32 (" + err.message + "), menyambung ke Web...", "#ffab00");
+        }
       }
+
+      connectWebMqtt(sentToEsp);
     }
 
-    function connectWebMqtt() {
+    async function saveMqttToEsp() {
+      return connectToWeb();
+    }
+
+    function connectWebMqtt(sentToEsp = false) {
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
@@ -1243,7 +1254,11 @@
         pill.classList.add("active");
         mqttClient.subscribe(topic);
         closeSettingsModal();
-        showToast("🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676");
+        if (sentToEsp) {
+          showToast("✅ Dihantar ke ESP32 & Web Cockpit LIVE di EMQX MQTT!", "#00e676");
+        } else {
+          showToast("🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676");
+        }
       });
 
       mqttClient.on("message", (_t, payload) => {
