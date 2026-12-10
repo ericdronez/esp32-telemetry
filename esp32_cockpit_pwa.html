@@ -191,8 +191,8 @@
           <line x1="130" y1="30" x2="130" y2="50" stroke="#8b9bb4" stroke-width="2"/>
           <text id="leanValText" x="130" y="118" text-anchor="middle" fill="#ffffff" font-size="38" font-weight="900">0.0°</text>
           <text id="leanDirText" x="130" y="142" text-anchor="middle" fill="#00f0ff" font-size="12" font-weight="700" letter-spacing="2">CENTER</text>
-          <text x="28" y="165" fill="#8b9bb4" font-size="11" font-weight="700">L 65°</text>
-          <text x="232" y="165" text-anchor="end" fill="#8b9bb4" font-size="11" font-weight="700">65° R</text>
+          <text x="28" y="165" fill="#8b9bb4" font-size="11" font-weight="700">L 90°</text>
+          <text x="232" y="165" text-anchor="end" fill="#8b9bb4" font-size="11" font-weight="700">90° R</text>
         </svg>
         <div class="gauge-substats">
           <div class="substat-box">
@@ -230,8 +230,8 @@
             <div class="substat-val" id="pitchVal">0.0°</div>
           </div>
           <div class="substat-box">
-            <div class="substat-label">GPS SATS</div>
-            <div class="substat-val" id="satsVal">0</div>
+            <div class="substat-label">GYRO CLASS</div>
+            <div class="substat-val" id="satsVal">0° UPRIGHT</div>
           </div>
         </div>
       </div>
@@ -249,7 +249,7 @@
       </div>
       <div class="metric-card">
         <div class="metric-label">TOTAL G-FORCE</div>
-        <div class="metric-value"><span id="totalGVal">1.00</span><span class="metric-unit">G</span></div>
+        <div class="metric-value"><span id="totalGVal">0.00</span><span class="metric-unit">G</span></div>
       </div>
       <div class="metric-card">
         <div class="metric-label">GPS COORDINATES</div>
@@ -544,9 +544,23 @@
     let mqttClient = null;
     let pendingBleActionAfterPerm = "OPEN_MODAL";
 
-    // Telemetry State
+    // ================= TELEMETRY ALIGNMENT (FOLLOWING index.txt) =================
+    const TELEMETRY_CONFIG = {
+      leanMaxDeg: 90,
+      leanDeadbandDeg: 1.0,
+      leanRedThresholdDeg: 64,
+      pitchMaxDeg: 30,
+      speedMaxKmh: 300,
+      gMaxRange: 3.0
+    };
+
+    let leanZeroOffset = 0;
+    let pitchZeroOffset = 0;
+    let lastRawLean = 0;
+    let lastRawPitch = 0;
     let maxLeanLeft = 0;
     let maxLeanRight = 0;
+    let maxGyroLean = 0;
     let topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
@@ -852,8 +866,15 @@
     }
 
     async function sendBleCmd(obj) {
+      if (obj && obj.cmd === "CALIBRATE") {
+        applyLocalTareCalibration();
+      }
       if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
+        if (obj && obj.cmd === "CALIBRATE") {
+          showToast("Tare setempat ditetapkan pada 0.0°.", "#00f0ff");
+        } else {
+          showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
+        }
         return;
       }
       const encoder = new TextEncoder();
@@ -875,7 +896,7 @@
         return;
       }
 
-      if (data.type === "DATA") {
+      if (data.type === "DATA" || data.speed !== undefined || data.roll !== undefined || data.lean !== undefined) {
         updateTelemetryDashboard(data);
       } else if (data.type === "WIFI_SCAN_START") {
         const box = document.getElementById("wifiListBox");
@@ -1035,7 +1056,51 @@
       } catch (e) {}
     })();
 
-    // ================= GAUGES & TELEMETRY RENDERER =================
+    // ================= GAUGES & TELEMETRY RENDERER (ALIGNED WITH index.txt) =================
+    function getGyroClassification(absVal) {
+      if (absVal >= 64) return "MotoGP";
+      if (absVal >= 61) return "SBK";
+      if (absVal >= 55) return "Super Sport";
+      if (absVal >= 50) return "Street Bike";
+      if (absVal >= 40) return "Scooter";
+      return "UPRIGHT";
+    }
+
+    function applyLocalTareCalibration() {
+      leanZeroOffset = lastRawLean;
+      pitchZeroOffset = lastRawPitch;
+      maxLeanLeft = 0;
+      maxLeanRight = 0;
+      maxGyroLean = 0;
+      document.getElementById("maxLeanL").textContent = "0.0°";
+      document.getElementById("maxLeanR").textContent = "0.0°";
+      document.getElementById("satsVal").textContent = "0° UPRIGHT";
+    }
+
+    function normalizeLeanAngle(rawInput) {
+      const raw = parseFloat(rawInput);
+      if (!Number.isFinite(raw)) return 0;
+      lastRawLean = raw;
+      const diff = raw - leanZeroOffset;
+      if (Math.abs(diff) < TELEMETRY_CONFIG.leanDeadbandDeg) return 0;
+      return Math.max(-TELEMETRY_CONFIG.leanMaxDeg, Math.min(TELEMETRY_CONFIG.leanMaxDeg, diff));
+    }
+
+    function normalizePitchAngle(rawInput) {
+      const raw = parseFloat(rawInput);
+      if (!Number.isFinite(raw)) return 0;
+      lastRawPitch = raw;
+      return raw - pitchZeroOffset;
+    }
+
+    function updateGyroLevel(absVal) {
+      if (absVal > maxGyroLean) {
+        maxGyroLean = absVal;
+      }
+      const cls = getGyroClassification(maxGyroLean);
+      document.getElementById("satsVal").textContent = `${maxGyroLean.toFixed(1)}° ${cls}`;
+    }
+
     function polarToCartesian(cx, cy, r, angleDeg) {
       const rad = (angleDeg - 90) * Math.PI / 180.0;
       return { x: cx + (r * Math.cos(rad)), y: cy + (r * Math.sin(rad)) };
@@ -1050,44 +1115,65 @@
     }
 
     function updateTelemetryDashboard(d) {
-      const lean = parseFloat(d.lean) || 0;
-      const pitch = parseFloat(d.pitch) || 0;
-      const speed = parseFloat(d.speed_kmh ?? d.spd) || 0;
-      const latG = parseFloat(d.latG) || 0;
-      const lonG = parseFloat(d.lonG) || 0;
-      const totalG = parseFloat(d.totalG ?? d.g) || 1.0;
-      const lat = parseFloat(d.lat) || 0;
-      const lng = parseFloat(d.lng) || 0;
-      const sats = parseInt(d.sats, 10) || 0;
+      const rawLeanVal = d.roll ?? d.lean ?? 0;
+      const lean = normalizeLeanAngle(rawLeanVal);
+      const absLean = Math.min(TELEMETRY_CONFIG.leanMaxDeg, Math.abs(lean));
+      const pitch = normalizePitchAngle(d.pitch ?? 0);
+      const speed = parseFloat(d.speed ?? d.speed_kmh ?? d.spd) || 0;
+      const latG = parseFloat(d.latG ?? d.lat_g) || 0;
+      const lonG = parseFloat(d.lonG ?? d.lon_g) || 0;
+      const totalG = parseFloat(d.gforce ?? Math.hypot(latG, lonG) ?? d.totalG ?? d.g) || 0;
+      const rawLat = parseFloat(d.lat);
+      const rawLng = parseFloat(d.lng ?? d.lon);
+      const hasValidCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
+      const isGpsValid = (d.gps_valid !== false) && hasValidCoords;
 
       const dot = document.getElementById("liveDot");
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
-      const clampedLean = Math.max(-65, Math.min(65, lean));
-      const leanAngleSvg = (clampedLean / 65) * 90;
+      // Lean Gauge (-90 to +90 deg, matching index.txt sensitivity & 64° red threshold)
+      const leanAngleSvg = (lean / TELEMETRY_CONFIG.leanMaxDeg) * 90;
       const leanArcEl = document.getElementById("leanArc");
       if (leanAngleSvg >= 0) {
         leanArcEl.setAttribute("d", describeArc(130, 140, 100, 0, leanAngleSvg));
       } else {
         leanArcEl.setAttribute("d", describeArc(130, 140, 100, leanAngleSvg, 0));
       }
-      leanArcEl.setAttribute("stroke", Math.abs(lean) > 45 ? "#ff2a55" : "#00f0ff");
+      leanArcEl.setAttribute("stroke", absLean >= TELEMETRY_CONFIG.leanRedThresholdDeg ? "#ff2a55" : "#00f0ff");
 
-      document.getElementById("leanValText").textContent = `${Math.abs(lean).toFixed(1)}°`;
-      document.getElementById("leanDirText").textContent = lean < -1.5 ? "LEFT LEAN" : (lean > 1.5 ? "RIGHT LEAN" : "CENTER");
+      document.getElementById("leanValText").textContent = `${Math.round(absLean)}°`;
+      document.getElementById("leanDirText").textContent = lean < 0 ? "LEFT LEAN" : (lean > 0 ? "RIGHT LEAN" : "CENTER");
 
-      if (lean < 0 && Math.abs(lean) > maxLeanLeft) {
-        maxLeanLeft = Math.abs(lean);
-        document.getElementById("maxLeanL").textContent = `${maxLeanLeft.toFixed(1)}°`;
+      if (d.maxLeft !== undefined) {
+        const incL = Math.abs(parseFloat(d.maxLeft)) || 0;
+        if (incL > maxLeanLeft) {
+          maxLeanLeft = incL;
+          document.getElementById("maxLeanL").textContent = `${maxLeanLeft.toFixed(1)}°`;
+          updateGyroLevel(maxLeanLeft);
+        }
       }
-      if (lean > 0 && lean > maxLeanRight) {
-        maxLeanRight = lean;
+      if (d.maxRight !== undefined) {
+        const incR = Math.abs(parseFloat(d.maxRight)) || 0;
+        if (incR > maxLeanRight) {
+          maxLeanRight = incR;
+          document.getElementById("maxLeanR").textContent = `${maxLeanRight.toFixed(1)}°`;
+          updateGyroLevel(maxLeanRight);
+        }
+      }
+
+      if (lean < 0 && absLean > maxLeanLeft) {
+        maxLeanLeft = absLean;
+        document.getElementById("maxLeanL").textContent = `${maxLeanLeft.toFixed(1)}°`;
+      } else if (lean > 0 && absLean > maxLeanRight) {
+        maxLeanRight = absLean;
         document.getElementById("maxLeanR").textContent = `${maxLeanRight.toFixed(1)}°`;
       }
+      updateGyroLevel(absLean);
 
-      const clampedSpd = Math.max(0, Math.min(300, speed));
-      const spdAngleSvg = -90 + (clampedSpd / 300) * 180;
+      // Speed Gauge (0 to 300 km/h)
+      const clampedSpd = Math.max(0, Math.min(TELEMETRY_CONFIG.speedMaxKmh, speed));
+      const spdAngleSvg = -90 + (clampedSpd / TELEMETRY_CONFIG.speedMaxKmh) * 180;
       document.getElementById("speedArc").setAttribute("d", describeArc(130, 140, 100, -90, spdAngleSvg));
       document.getElementById("speedValText").textContent = speed.toFixed(1);
 
@@ -1097,33 +1183,39 @@
       }
 
       document.getElementById("pitchVal").textContent = `${pitch.toFixed(1)}°`;
-      document.getElementById("satsVal").textContent = sats;
 
+      // Grid Metrics
       document.getElementById("latGVal").textContent = latG.toFixed(2);
       document.getElementById("lonGVal").textContent = lonG.toFixed(2);
       document.getElementById("totalGVal").textContent = totalG.toFixed(2);
-      document.getElementById("gpsCoordsVal").textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      document.getElementById("gpsCoordsVal").textContent = isGpsValid
+        ? `${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}`
+        : "NO GPS FIX";
 
+      // SD Status (matching index.txt sd boolean)
       const sdPill = document.getElementById("sdPill");
-      if (d.sd) {
-        sdPill.textContent = "SD: REC";
+      if (d.sd === true) {
+        sdPill.textContent = "SD: READY";
         sdPill.classList.add("active");
-      } else {
+      } else if (d.sd === false) {
         sdPill.textContent = "SD: NO CARD";
         sdPill.classList.remove("active");
       }
 
+      // Waveform & Map
       pushWavePoint(lean, totalG);
-      if (lat !== 0 && lng !== 0) {
-        updateMapLocation(lat, lng);
+      if (isGpsValid) {
+        updateMapLocation(rawLat, rawLng);
       }
     }
 
     function resetMaxLean() {
       maxLeanLeft = 0;
       maxLeanRight = 0;
+      maxGyroLean = 0;
       document.getElementById("maxLeanL").textContent = "0.0°";
       document.getElementById("maxLeanR").textContent = "0.0°";
+      document.getElementById("satsVal").textContent = "0° UPRIGHT";
     }
 
     // ================= WAVEFORM CANVAS =================
@@ -1155,7 +1247,7 @@
       waveCtx.beginPath();
       waveHistory.forEach((pt, idx) => {
         const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
-        const y = (h / 2) - (pt.lean / 65) * (h * 0.42);
+        const y = (h / 2) - (pt.lean / TELEMETRY_CONFIG.leanMaxDeg) * (h * 0.42);
         if (idx === 0) waveCtx.moveTo(x, y);
         else waveCtx.lineTo(x, y);
       });
@@ -1166,7 +1258,7 @@
       waveCtx.beginPath();
       waveHistory.forEach((pt, idx) => {
         const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
-        const y = h - Math.min(1, pt.g / 3.0) * (h * 0.85) - 10;
+        const y = h - Math.min(1, Math.abs(pt.g) / TELEMETRY_CONFIG.gMaxRange) * (h * 0.85) - 10;
         if (idx === 0) waveCtx.moveTo(x, y);
         else waveCtx.lineTo(x, y);
       });
@@ -1174,14 +1266,14 @@
     }
 
     // ================= LEAFLET GPS MAP =================
-    const map = L.map("map").setView([2.7606, 101.7381], 15);
+    const map = L.map("map").setView([3.1579, 101.7116], 15);
     L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
       attribution: "&copy; OpenStreetMap"
     }).addTo(map);
 
     const trackCoords = [];
     const trackPolyline = L.polyline([], { color: "#00f0ff", weight: 4 }).addTo(map);
-    const riderMarker = L.circleMarker([2.7606, 101.7381], {
+    const riderMarker = L.circleMarker([3.1579, 101.7116], {
       radius: 7, color: "#ff2a55", fillColor: "#ff2a55", fillOpacity: 1
     }).addTo(map);
 
