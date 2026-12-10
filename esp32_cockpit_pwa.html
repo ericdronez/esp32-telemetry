@@ -1,1182 +1,1244 @@
 <!DOCTYPE html>
 <html lang="ms">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>ESP32-C3 MotoGP Telemetry Cockpit</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ESP32-C3 MotoGP Telemetry Cockpit</title>
 
-<!-- PWA Meta Tags -->
-<meta name="theme-color" content="#0B0E11">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="ESP32 Cockpit">
-<meta name="description" content="Kokpit Telemetri Digital ESP32-C3 MotoGP dengan BLE & EMQX MQTT">
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<!-- Dynamic Manifest & App Icon Injection -->
-<link id="pwa-manifest-link" rel="manifest">
-<link id="apple-touch-icon-link" rel="apple-touch-icon">
-<link id="favicon-link" rel="icon" type="image/png">
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131924;
+      --panel-2: #192130;
+      --border: #263147;
+      --cyan: #00e5ff;
+      --green: #00e676;
+      --red: #ff3d57;
+      --amber: #ffab00;
+      --text: #f1f5f9;
+      --muted: #8b9bb4;
+    }
 
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<style>
-  :root {
-    --bg-main: #0B0E11;
-    --bg-card: #12171D;
-    --border-color: #212832;
-    --cyan: #00E5FF;
-    --green: #00E676;
-    --red: #FF3D00;
-    --amber: #FFAB00;
-    --text-primary: #FFFFFF;
-    --text-muted: #78909C;
-  }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
+    html, body {
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(74px + env(safe-area-inset-bottom));
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      overflow-x: hidden;
+    }
 
-  body {
-    background-color: var(--bg-main);
-    color: var(--text-primary);
-    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    overflow: hidden;
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
+    /* TOP HEADER */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 300;
+      background: rgba(11, 14, 20, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
 
-  /* Top Status Bar */
-  .top-bar {
-    height: 48px;
-    background-color: var(--bg-card);
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 12px;
-    flex-shrink: 0;
-  }
+    .title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .app-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--cyan);
+      letter-spacing: 0.4px;
+    }
+    .status-line {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+    }
+    .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--amber); }
 
-  .status-indicator {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--amber);
-  }
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
 
-  .status-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background-color: var(--amber);
-    box-shadow: 0 0 8px var(--amber);
-  }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-cyan { background: var(--cyan); color: #000; }
+    .btn-green { background: var(--green); color: #000; }
+    .btn-amber { background: var(--amber); color: #000; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-dark { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-full { width: 100%; padding: 11px; font-size: 13px; }
 
-  .status-connected {
-    color: var(--green);
-  }
+    #btnInstallApp {
+      display: none;
+      animation: pulseGreen 2s infinite;
+    }
+    @keyframes pulseGreen {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0.5); }
+      50% { box-shadow: 0 0 0 6px rgba(0, 230, 118, 0); }
+    }
 
-  .status-connected .status-dot {
-    background-color: var(--green);
-    box-shadow: 0 0 8px var(--green);
-  }
+    /* CONTAINER & TABS */
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
 
-  .top-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
 
-  .btn-ble {
-    background: rgba(0, 229, 255, 0.12);
-    border: 1px solid var(--cyan);
-    color: var(--cyan);
-    padding: 5px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-    letter-spacing: 0.5px;
-  }
+    /* LEAN GAUGE */
+    .lean-hero {
+      text-align: center;
+      padding: 6px 0 4px;
+    }
+    .lean-number {
+      font-size: 48px;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+    .lean-dir {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-top: 4px;
+      letter-spacing: 1px;
+    }
+    .lean-track {
+      height: 12px;
+      background: #090c12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin: 12px 0 10px;
+      position: relative;
+      overflow: hidden;
+    }
+    .lean-mid {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #fff;
+      z-index: 2;
+    }
+    .lean-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      transition: width 0.08s, left 0.08s;
+    }
 
-  .btn-ble:active {
-    background: var(--cyan);
-    color: #000;
-  }
+    /* METRIC GRIDS */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 640px) {
+      .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    }
 
-  .btn-install {
-    display: none;
-    background: rgba(0, 230, 118, 0.15);
-    border: 1px solid var(--green);
-    color: var(--green);
-    padding: 5px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-    letter-spacing: 0.5px;
-    animation: pulseInstall 2s infinite;
-  }
+    .metric {
+      background: #0e131c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .m-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    .m-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 3px;
+      text-transform: uppercase;
+    }
 
-  @keyframes pulseInstall {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0.4); }
-    50% { box-shadow: 0 0 0 5px rgba(0, 230, 118, 0); }
-  }
+    /* WAVEFORM CANVAS */
+    #waveCanvas {
+      width: 100%;
+      height: 130px;
+      background: #090c12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
 
-  /* Main Scrollable Area */
-  .dashboard-container {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
+    /* CONTROL STRIP */
+    .ctrl-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-row .btn { flex: 1; min-width: 110px; }
 
-  /* Dual Gauges Row */
-  .gauges-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 8px 4px;
-  }
+    /* INPUTS & WIFI LIST */
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #090c12;
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    input:focus { outline: none; border-color: var(--cyan); }
 
-  .gauge-box {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-  }
+    .wifi-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: #0e131c;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .wifi-row.selected, .wifi-row:hover {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.08);
+    }
 
-  .gauge-box canvas {
-    width: 100%;
-    max-width: 175px;
-    height: auto;
-    aspect-ratio: 1 / 1;
-  }
+    /* MAP & LAP TIMER */
+    #map {
+      height: 260px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+    .lap-list {
+      max-height: 140px;
+      overflow-y: auto;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    .lap-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: #0e131c;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      border: 1px solid var(--border);
+    }
 
-  /* 2-Column Data Matrix */
-  .data-matrix {
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 10px 12px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 16px;
-    row-gap: 8px;
-  }
+    /* BOTTOM NAV BAR */
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 300;
+      background: #0f141e;
+      border-top: 1px solid var(--border);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 6px 2px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .nav-btn.active {
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.1);
+    }
 
-  .data-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(255,255,255,0.04);
-    padding-bottom: 4px;
-  }
+    /* AUTO NOTI POPUP MODAL (EMQX) */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.show { display: flex; }
+    .modal-box {
+      background: var(--panel);
+      border: 1px solid var(--green);
+      border-radius: 14px;
+      padding: 18px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+    }
+    .modal-box h3 { color: var(--green); font-size: 16px; margin-bottom: 6px; }
+    .modal-box p { color: var(--muted); font-size: 12px; margin-bottom: 12px; line-height: 1.4; }
 
-  .data-label {
-    font-size: 11px;
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-
-  .data-value {
-    font-size: 13px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .val-cyan { color: var(--cyan); }
-  .val-green { color: var(--green); }
-  .val-amber { color: var(--amber); }
-  .val-white { color: var(--text-primary); }
-
-  /* Quick Action Controls */
-  .controls-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
-  }
-
-  .ctrl-btn {
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    color: var(--text-primary);
-    padding: 9px 4px;
-    border-radius: 8px;
-    font-size: 10px;
-    font-weight: 700;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .ctrl-btn:active {
-    transform: scale(0.96);
-    border-color: var(--cyan);
-  }
-
-  .ctrl-btn.active-sim {
-    border-color: var(--green);
-    color: var(--green);
-    background: rgba(0, 230, 118, 0.1);
-  }
-
-  /* Live Graph Box */
-  .graph-box {
-    flex: 1;
-    min-height: 110px;
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    position: relative;
-  }
-
-  .graph-header {
-    display: flex;
-    justify-content: space-between;
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--text-muted);
-    margin-bottom: 4px;
-  }
-
-  .legend-cyan { color: var(--cyan); }
-  .legend-green { color: var(--green); }
-
-  #telemetryGraph {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  /* Bottom Navigation Bar */
-  .bottom-nav {
-    height: 54px;
-    background-color: var(--bg-card);
-    border-top: 1px solid var(--border-color);
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    flex-shrink: 0;
-  }
-
-  .nav-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    cursor: pointer;
-    gap: 3px;
-  }
-
-  .nav-item.active {
-    color: var(--cyan);
-  }
-
-  .nav-icon {
-    font-size: 16px;
-  }
-
-  /* Modal for Wi-Fi / MQTT Settings */
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.85);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-    padding: 16px;
-  }
-
-  .modal-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    width: 100%;
-    max-width: 380px;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .modal-header-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .modal-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--cyan);
-  }
-
-  .save-badge {
-    font-size: 10px;
-    color: var(--green);
-    background: rgba(0, 230, 118, 0.12);
-    border: 1px solid rgba(0, 230, 118, 0.4);
-    padding: 2px 7px;
-    border-radius: 4px;
-    opacity: 0;
-    transition: opacity 0.25s ease;
-  }
-
-  .save-badge.show {
-    opacity: 1;
-  }
-
-  .input-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .input-group label {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .input-group input {
-    background: var(--bg-main);
-    border: 1px solid var(--border-color);
-    color: #fff;
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    outline: none;
-  }
-
-  .input-group input:focus {
-    border-color: var(--cyan);
-  }
-
-  .modal-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 6px;
-  }
-
-  .btn-primary {
-    flex: 2;
-    background: var(--cyan);
-    color: #000;
-    border: none;
-    padding: 10px;
-    border-radius: 6px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .btn-secondary {
-    flex: 1;
-    background: #212832;
-    color: #fff;
-    border: none;
-    padding: 10px;
-    border-radius: 6px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .btn-danger {
-    background: rgba(255, 61, 0, 0.15);
-    border: 1px solid var(--red);
-    color: var(--red);
-    padding: 10px;
-    border-radius: 6px;
-    font-weight: 700;
-    font-size: 11px;
-    cursor: pointer;
-  }
-
-  /* Toast Notification */
-  .toast {
-    position: fixed;
-    bottom: 68px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #1E2631;
-    border: 1px solid var(--cyan);
-    color: #fff;
-    padding: 8px 14px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.25s;
-    z-index: 200;
-    white-space: nowrap;
-  }
-
-  .toast.show {
-    opacity: 1;
-  }
-</style>
+    /* SYSTEM TOAST */
+    #sysToast {
+      position: fixed;
+      top: calc(62px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: #1a2333;
+      color: #fff;
+      border: 1px solid var(--cyan);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.6);
+      max-width: 90vw;
+      text-align: center;
+    }
+  </style>
 </head>
 <body>
 
-  <!-- Top Bar -->
-  <div class="top-bar">
-    <div id="statusBox" class="status-indicator">
-      <span class="status-dot"></span>
-      <span id="statusText">ESP32 BLE Standby</span>
+<header>
+  <div class="title-wrap">
+    <div class="app-title">ESP32-C3 MotoGP Telemetry Cockpit</div>
+    <div class="status-line">
+      <span><i id="dotBle" class="dot"></i> <span id="txtBle">ESP32 BLE Standby</span></span>
+      <span>•</span>
+      <span><i id="dotWifi" class="dot"></i> <span id="txtWifi">Wi-Fi OFF</span></span>
+      <span>•</span>
+      <span><i id="dotMqtt" class="dot"></i> <span id="txtMqtt">Cloud OFF</span></span>
     </div>
-    <div class="top-actions">
-      <button id="btnInstallPwa" class="btn-install" onclick="installPWA()">📲 INSTALL APP</button>
-      <button class="btn-ble" onclick="connectBLE()">⚡ BLE SCAN</button>
+  </div>
+  <div class="top-actions">
+    <button id="btnInstallApp" class="btn btn-green">📲 INSTALL APP</button>
+    <button id="btnBleScan" class="btn btn-cyan" onclick="connectBLE()">⚡ BLE SCAN</button>
+  </div>
+</header>
+
+<div id="sysToast">Mesej sistem</div>
+
+<div class="container">
+
+  <!-- ==================== TAB 1: BLE DIRECT COCKPIT ==================== -->
+  <div id="pane-cockpit" class="tab-pane active">
+
+    <div class="card lean-hero">
+      <div class="card-hdr">
+        <span class="card-title">Lean Angle Sensor</span>
+        <span id="sdBadge" style="font-size:11px; font-weight:800; color:var(--muted);">SD Card Log: --</span>
+      </div>
+      <div class="lean-number" id="valLean">0.0°</div>
+      <div class="lean-dir" id="valLeanDir">UPRIGHT</div>
+      <div class="lean-track">
+        <div class="lean-mid"></div>
+        <div class="lean-fill" id="leanFill" style="left:50%; width:0%;"></div>
+      </div>
+
+      <div class="grid-4" style="margin-top:10px;">
+        <div class="metric">
+          <div class="m-val" id="valSpeed">0.0</div>
+          <div class="m-lbl">GPS Speed (km/h)</div>
+        </div>
+        <div class="metric">
+          <div class="m-val" id="valPitch">0.0°</div>
+          <div class="m-lbl">Pitch Angle</div>
+        </div>
+        <div class="metric">
+          <div class="m-val" id="valG">1.00 G</div>
+          <div class="m-lbl">Total G-Force</div>
+        </div>
+        <div class="metric">
+          <div class="m-val" id="valMaxLR">0° / 0°</div>
+          <div class="m-lbl">Max Left / Right</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Live Telemetry Waveform</span>
+        <button class="btn btn-dark" style="padding:4px 8px; font-size:11px;" onclick="clearPeaks()">↺ CLEAR PEAK</button>
+      </div>
+      <canvas id="waveCanvas" width="800" height="130"></canvas>
+      <div class="legend">
+        <span style="color:var(--cyan);">■ LEAN (°)</span>
+        <span style="color:var(--green);">■ G-FORCE (G)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div class="metric">
+          <div class="m-val" id="valLatLon" style="font-size:14px;">0.00 / 0.00</div>
+          <div class="m-lbl">Lat / Lon GPS</div>
+        </div>
+        <div class="metric">
+          <div class="m-val" id="valSats" style="font-size:14px;">0 Sats</div>
+          <div class="m-lbl">GPS Satellites</div>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <button class="btn btn-dark" onclick="calibrateTare()">⚖️ TARE LEVEL CALIBRATE</button>
+        <button class="btn btn-dark" onclick="clearPeaks()">🔄 RESET MAX</button>
+        <button id="btnSim" class="btn btn-amber" onclick="toggleSimulate()">▶ SIMULATE</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== TAB 2: OPTION 1 - WIFI SCAN & CONNECT ==================== -->
+  <div id="pane-wifi" class="tab-pane">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Option 1 — Scan & Connect Wi-Fi pada ESP32</span>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+        ESP32-C3 lalai dalam mod BLE semasa dihidupkan. Tekan <b>Scan Wi-Fi</b> untuk mengimbas Hotspot atau Wi-Fi berdekatan.
+      </p>
+      <button class="btn btn-cyan btn-full" onclick="scanWifiEsp()">🔍 SCAN WIFI SEKARANG</button>
+      <div id="wifiResults" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Kata Laluan Rangkaian Wi-Fi</span>
+      </div>
+      <label>Nama Wi-Fi / Hotspot (SSID)</label>
+      <input type="text" id="wifiSsidInput" placeholder="Pilih dari senarai atas atau taip SSID" />
+      <label>Password Wi-Fi</label>
+      <input type="password" id="wifiPassInput" placeholder="Taip kata laluan Wi-Fi anda" />
+      <button class="btn btn-green btn-full" onclick="connectWifiEsp()">📶 SAMBUNG WIFI PADA ESP32</button>
     </div>
   </div>
 
-  <!-- Main Cockpit Content -->
-  <div class="dashboard-container">
+  <!-- ==================== TAB 3: OPTION 2 - CLOUD WIFI MQTT ==================== -->
+  <div id="pane-mqtt" class="tab-pane">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Tetapan Wi-Fi / EMQX Cloud MQTT</span>
+        <span id="mqttSavedTag" style="font-size:11px; color:var(--green); display:none;">✓ Disimpan</span>
+      </div>
 
-    <!-- Dual Analog/Digital Gauges -->
-    <div class="gauges-row">
-      <div class="gauge-box">
-        <canvas id="leanGauge" width="240" height="240"></canvas>
-      </div>
-      <div class="gauge-box">
-        <canvas id="speedGauge" width="240" height="240"></canvas>
-      </div>
-    </div>
+      <label>Broker Host (Contoh: h38fd106.ala.asia-southeast1.emqxsl.com)</label>
+      <input type="text" id="cfgBroker" value="h38fd106.ala.asia-southeast1.emqxsl.com" />
 
-    <!-- 2-Column Data Matrix -->
-    <div class="data-matrix">
-      <div class="data-row">
-        <span class="data-label">Lean Angle</span>
-        <span id="valLean" class="data-value val-cyan">0.0°</span>
+      <div class="grid-2">
+        <div>
+          <label>Port ESP32 (TLS)</label>
+          <input type="number" id="cfgPortEsp" value="8883" />
+        </div>
+        <div>
+          <label>Port Web (WSS)</label>
+          <input type="number" id="cfgPortWeb" value="8084" />
+        </div>
       </div>
-      <div class="data-row">
-        <span class="data-label">GPS Speed</span>
-        <span id="valSpeed" class="data-value val-green">0.0 km/h</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">Pitch Angle</span>
-        <span id="valPitch" class="data-value val-white">0.0°</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">Total G-Force</span>
-        <span id="valTotalG" class="data-value val-green">0.00 G</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">Max Left / Right</span>
-        <span id="valMaxLean" class="data-value val-cyan">0° / 0°</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">Lat / Lon G</span>
-        <span id="valLatLonG" class="data-value val-white">0.00 / 0.00</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">GPS Satellites</span>
-        <span id="valSats" class="data-value val-amber">0 Sats</span>
-      </div>
-      <div class="data-row">
-        <span class="data-label">SD Card Log</span>
-        <span id="valSd" class="data-value val-amber">READY</span>
-      </div>
-    </div>
 
-    <!-- Quick Action Buttons -->
-    <div class="controls-row">
-      <button class="ctrl-btn" onclick="sendCommand('TARE')">TARE LEVEL</button>
-      <button class="ctrl-btn" onclick="sendCommand('CALIBRATE')">CALIBRATE 5S</button>
-      <button class="ctrl-btn" onclick="sendCommand('RESET_MAX')">RESET MAX</button>
-      <button id="btnSim" class="ctrl-btn" onclick="toggleSimulation()">▶ SIMULATE</button>
-    </div>
+      <label>Topic</label>
+      <input type="text" id="cfgTopic" value="telemetry_ride" />
 
-    <!-- Real-Time Waveform Graph -->
-    <div class="graph-box">
-      <div class="graph-header">
-        <span>LIVE TELEMETRY WAVEFORM</span>
-        <span>
-          <span class="legend-cyan">■ LEAN (°)</span> &nbsp;
-          <span class="legend-green">■ G-FORCE (G)</span>
-        </span>
-      </div>
-      <canvas id="telemetryGraph"></canvas>
-    </div>
+      <label>Username EMQX</label>
+      <input type="text" id="cfgUser" placeholder="Masukkan Username EMQX" />
 
-  </div>
+      <label>Password EMQX</label>
+      <input type="password" id="cfgPass" placeholder="Masukkan Password EMQX" />
 
-  <!-- Bottom Navigation Bar -->
-  <div class="bottom-nav">
-    <div id="navBle" class="nav-item active" onclick="switchMode('BLE')">
-      <span class="nav-icon">📡</span>
-      <span>BLE DIRECT</span>
-    </div>
-    <div id="navMqtt" class="nav-item" onclick="openMqttModal()">
-      <span class="nav-icon">☁️</span>
-      <span>WIFI MQTT</span>
-    </div>
-    <div class="nav-item" onclick="resetLocalMax()">
-      <span class="nav-icon">↺</span>
-      <span>CLEAR PEAK</span>
-    </div>
-    <div class="nav-item" onclick="window.open('https://ericdronez.github.io/esp32-telemetry/index.html', '_blank')">
-      <span class="nav-icon">🗺️</span>
-      <span>WEB MAP</span>
-    </div>
-  </div>
-
-  <!-- MQTT Wi-Fi Modal -->
-  <div id="mqttModal" class="modal-overlay">
-    <div class="modal-card">
-      <div class="modal-header-row">
-        <div class="modal-title">Tetapan Wi-Fi / EMQX MQTT</div>
-        <span id="saveBadge" class="save-badge">✓ Disimpan</span>
-      </div>
-      <div class="input-group">
-        <label>Broker URL (WSS)</label>
-        <input type="text" id="mqttUrl" oninput="autoSaveMqttPrefs()" value="wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt">
-      </div>
-      <div class="input-group">
-        <label>Topic</label>
-        <input type="text" id="mqttTopic" oninput="autoSaveMqttPrefs()" value="telemetry_ride">
-      </div>
-      <div class="input-group">
-        <label>Username</label>
-        <input type="text" id="mqttUser" oninput="autoSaveMqttPrefs()" placeholder="EMQX Username">
-      </div>
-      <div class="input-group">
-        <label>Password</label>
-        <input type="password" id="mqttPass" oninput="autoSaveMqttPrefs()" placeholder="EMQX Password">
-      </div>
-      <div class="modal-actions">
-        <button class="btn-danger" onclick="clearMqttPrefs()" title="Padam data tersimpan">Padam</button>
-        <button class="btn-secondary" onclick="closeMqttModal()">Tutup</button>
-        <button class="btn-primary" onclick="connectMQTT()">Sambung MQTT</button>
+      <div class="ctrl-row" style="margin-top:4px;">
+        <button class="btn btn-red" onclick="clearMqttSettings()">Padam</button>
+        <button class="btn btn-green" style="flex:2;" onclick="saveAndConnectMqtt()">☁️ Sambung MQTT (ESP32 + Web)</button>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast">Mesej sistem</div>
+  <!-- ==================== TAB 4: WEB MAP & LAP TIMER ==================== -->
+  <div id="pane-map" class="tab-pane">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Session Data — Realtime Map</span>
+        <span id="liveTimer" style="font-size:16px; font-weight:900; color:var(--cyan);">00:00.0</span>
+      </div>
+      <div id="map"></div>
+      <div class="ctrl-row" style="margin-top:10px;">
+        <button id="btnTimerToggle" class="btn btn-green" onclick="toggleTimer()">▶ Start / Pause</button>
+        <button class="btn btn-cyan" onclick="recordLap()">🏁 Record Lap</button>
+        <button class="btn btn-dark" onclick="resetLaps()">🗑 Reset All</button>
+      </div>
+      <div class="lap-list" id="lapList"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ==================== AUTO NOTI POPUP EMQX SELEPAS WIFI CONNECT ==================== -->
+<div class="modal-bg" id="emqxModal">
+  <div class="modal-box">
+    <h3>✅ Wi-Fi Berjaya Disambungkan!</h3>
+    <p id="emqxModalDesc">ESP32 kini bersambung ke Wi-Fi. Lengkapkan data EMQX MQTT supaya hasil boleh dilihat terus di Aplikasi dan Web.</p>
+
+    <label>Broker Host</label>
+    <input type="text" id="mBroker" />
+
+    <label>Topic</label>
+    <input type="text" id="mTopic" value="telemetry_ride" />
+
+    <label>Username EMQX</label>
+    <input type="text" id="mUser" placeholder="Username EMQX" />
+
+    <label>Password EMQX</label>
+    <input type="password" id="mPass" placeholder="Password EMQX" />
+
+    <div class="ctrl-row" style="margin-top:8px;">
+      <button class="btn btn-dark" onclick="closeEmqxModal()">Tutup</button>
+      <button class="btn btn-green" style="flex:2;" onclick="confirmEmqxModal()">🚀 Simpan & Live Sekarang</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== BOTTOM NAVIGATION ==================== -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('cockpit', this)"><span>📡</span>BLE DIRECT</button>
+  <button class="nav-btn" onclick="switchTab('wifi', this)"><span>📶</span>WIFI SCAN</button>
+  <button class="nav-btn" onclick="switchTab('mqtt', this)"><span>☁️</span>WIFI MQTT</button>
+  <button class="nav-btn" onclick="switchTab('map', this)"><span>🗺️</span>WEB MAP</button>
+</nav>
 
 <script>
-  // ==========================================
-  // 0. PWA SETUP (ICON, MANIFEST & SERVICE WORKER)
-  // ==========================================
-  let deferredInstallPrompt = null;
-
-  function generateAppIconDataUrl(size) {
+  // =========================================================================
+  // 1. DYNAMIC PWA MANIFEST, CANVAS ICONS (192 & 512) & SERVICE WORKER CACHE
+  // =========================================================================
+  function generateCockpitIcon(size) {
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d');
 
-    // Background rounded square
-    ctx.fillStyle = '#0B0E11';
+    // Background
+    ctx.fillStyle = '#0b0e14';
     ctx.fillRect(0, 0, size, size);
 
-    const cx = size / 2;
-    const cy = size / 2;
-    const r = size * 0.38;
-
-    // Outer Cyan Ring
+    // Outer Gauge Ring
+    const cx = size / 2, cy = size / 2, r = size * 0.4;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.25 * Math.PI);
-    ctx.strokeStyle = '#00E5FF';
-    ctx.lineWidth = size * 0.055;
+    ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = size * 0.08;
     ctx.lineCap = 'round';
     ctx.stroke();
 
-    // Inner Green Arc
+    // Active Cyan Arc
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.72, 0.85 * Math.PI, 1.85 * Math.PI);
-    ctx.strokeStyle = '#00E676';
-    ctx.lineWidth = size * 0.035;
+    ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 1.85);
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = size * 0.08;
+    ctx.lineCap = 'round';
     ctx.stroke();
 
-    // Red Needle
+    // Needle
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + r * 0.65, cy - r * 0.45);
-    ctx.strokeStyle = '#FF3D00';
-    ctx.lineWidth = size * 0.04;
+    ctx.lineTo(cx + Math.cos(Math.PI * 1.85) * (r * 0.75), cy + Math.sin(Math.PI * 1.85) * (r * 0.75));
+    ctx.strokeStyle = '#00e676';
+    ctx.lineWidth = size * 0.045;
     ctx.stroke();
 
     // Center Hub
     ctx.beginPath();
-    ctx.arc(cx, cy, size * 0.06, 0, 2 * Math.PI);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.arc(cx, cy, size * 0.07, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
 
     // Label
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${Math.round(size * 0.13)}px sans-serif`;
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = `bold ${Math.round(size * 0.11)}px sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('C3', cx, cy + r * 0.75);
+    ctx.fillText('GP C3', cx, cy + r * 0.78);
 
     return c.toDataURL('image/png');
   }
 
-  function setupPWA() {
-    const icon192 = generateAppIconDataUrl(192);
-    const icon512 = generateAppIconDataUrl(512);
+  (function setupDynamicPWA() {
+    try {
+      const icon192 = generateCockpitIcon(192);
+      const icon512 = generateCockpitIcon(512);
 
-    document.getElementById('apple-touch-icon-link').href = icon192;
-    document.getElementById('favicon-link').href = icon192;
+      // Apple Touch Icon
+      const appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      appleLink.href = icon192;
+      document.head.appendChild(appleLink);
 
-    const manifestObj = {
-      name: "ESP32-C3 MotoGP Telemetry Cockpit",
-      short_name: "ESP32 Cockpit",
-      description: "Kokpit Digital MotoGP ESP32-C3 dengan sambungan BLE & EMQX MQTT",
-      start_url: window.location.href.split('#')[0],
-      display: "standalone",
-      orientation: "portrait",
-      background_color: "#0B0E11",
-      theme_color: "#0B0E11",
-      icons: [
-        { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
-        { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-      ]
-    };
+      // Inject Dynamic Web App Manifest
+      const manifest = {
+        name: "ESP32-C3 MotoGP Telemetry Cockpit",
+        short_name: "MotoGP C3",
+        start_url: location.href,
+        display: "standalone",
+        background_color: "#0b0e14",
+        theme_color: "#0b0e14",
+        orientation: "any",
+        icons: [
+          { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+          { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(blob);
+      document.head.appendChild(manifestLink);
 
-    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-    document.getElementById('pwa-manifest-link').href = URL.createObjectURL(manifestBlob);
-
-    // Inline Service Worker for Offline Caching & Installability
-    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
-      const swCode = `
-        const CACHE_NAME = 'esp32-cockpit-pwa-v1';
-        self.addEventListener('install', (event) => {
-          self.skipWaiting();
-        });
-        self.addEventListener('activate', (event) => {
-          event.waitUntil(clients.claim());
-        });
-        self.addEventListener('fetch', (event) => {
-          event.respondWith(
-            caches.match(event.request).then((cached) => {
-              return cached || fetch(event.request).then((response) => {
-                if (event.request.method === 'GET' && response.status === 200) {
-                  const copy = response.clone();
-                  caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-                }
-                return response;
-              }).catch(() => cached);
-            })
-          );
-        });
-      `;
-      const swBlob = new Blob([swCode], { type: 'application/javascript' });
-      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+      // Register Inline Service Worker for Offline Cache (HTTPS / Localhost)
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        const swCode = `
+          const CACHE_NAME = 'motogp-c3-cockpit-v1';
+          self.addEventListener('install', e => {
+            self.skipWaiting();
+            e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(['./'])));
+          });
+          self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', e => {
+            if (e.request.method !== 'GET') return;
+            e.respondWith(
+              caches.match(e.request).then(cached => {
+                const netFetch = fetch(e.request).then(res => {
+                  if (res && res.status === 200) {
+                    const copy = res.clone();
+                    caches.open(CACHE_NAME).then(c => c.put(e.request, copy));
+                  }
+                  return res;
+                }).catch(() => cached);
+                return cached || netFetch;
+              })
+            );
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('PWA init note:', e);
     }
-  }
+  })();
+
+  // Smart Install Button Handler
+  let deferredPrompt = null;
+  const btnInstall = document.getElementById('btnInstallApp');
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
-    deferredInstallPrompt = e;
-    document.getElementById('btnInstallPwa').style.display = 'inline-block';
+    deferredPrompt = e;
+    btnInstall.style.display = 'inline-flex';
+  });
+
+  btnInstall.addEventListener('click', async () => {
+    if (!deferredPrompt) {
+      showToast("Tekan menu pelayar (⋮) -> Add to Home screen untuk pasang.");
+      return;
+    }
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      btnInstall.style.display = 'none';
+      showToast("✅ Aplikasi dipasang ke Home Screen!");
+    }
+    deferredPrompt = null;
   });
 
   window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    document.getElementById('btnInstallPwa').style.display = 'none';
-    showToast('Aplikasi berjaya dipasang ke skrin utama!');
+    btnInstall.style.display = 'none';
   });
 
-  async function installPWA() {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
-      if (outcome === 'accepted') {
-        document.getElementById('btnInstallPwa').style.display = 'none';
-      }
-      deferredInstallPrompt = null;
-    } else {
-      showToast('Buka menu pelayar (⋮) -> pilih "Add to Home Screen"');
-    }
-  }
+  // =========================================================================
+  // 2. BLE & MQTT TELEMETRY ENGINE
+  // =========================================================================
+  const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+  const CHAR_TX_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+  const CHAR_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 
-  // ==========================================
-  // 1. LOCALSTORAGE EMQX PREFERENCES
-  // ==========================================
-  const STORAGE_KEY = 'esp32_c3_emqx_credentials_v1';
-  const DEFAULT_BROKER = 'wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt';
-  const DEFAULT_TOPIC = 'telemetry_ride';
-  let saveBadgeTimer = null;
-
-  function loadMqttPrefs() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const prefs = JSON.parse(saved);
-        if (prefs.url) document.getElementById('mqttUrl').value = prefs.url;
-        if (prefs.topic) document.getElementById('mqttTopic').value = prefs.topic;
-        if (prefs.user !== undefined) document.getElementById('mqttUser').value = prefs.user;
-        if (prefs.pass !== undefined) document.getElementById('mqttPass').value = prefs.pass;
-      }
-    } catch (e) {
-      console.warn('Gagal membaca localStorage:', e);
-    }
-  }
-
-  function autoSaveMqttPrefs() {
-    try {
-      const prefs = {
-        url: document.getElementById('mqttUrl').value.trim(),
-        topic: document.getElementById('mqttTopic').value.trim(),
-        user: document.getElementById('mqttUser').value.trim(),
-        pass: document.getElementById('mqttPass').value
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-
-      const badge = document.getElementById('saveBadge');
-      badge.classList.add('show');
-      clearTimeout(saveBadgeTimer);
-      saveBadgeTimer = setTimeout(() => badge.classList.remove('show'), 1500);
-    } catch (e) {
-      console.warn('Gagal menyimpan ke localStorage:', e);
-    }
-  }
-
-  function clearMqttPrefs() {
-    localStorage.removeItem(STORAGE_KEY);
-    document.getElementById('mqttUrl').value = DEFAULT_BROKER;
-    document.getElementById('mqttTopic').value = DEFAULT_TOPIC;
-    document.getElementById('mqttUser').value = '';
-    document.getElementById('mqttPass').value = '';
-    showToast('Tetapan EMQX dipadam dari pelayar');
-  }
-
-  // ==========================================
-  // 2. TELEMETRY STATE & CONSTANTS
-  // ==========================================
-  const BLE_SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-  const BLE_CHAR_TX_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
-  const BLE_CHAR_RX_UUID = '1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e';
-
-  let bleDevice = null;
-  let bleRxChar = null;
+  let bleDevice = null, rxChar = null, txChar = null;
   let mqttClient = null;
-  let activeMode = 'BLE';
   let simInterval = null;
 
-  let telemetry = {
-    lean: 0.0,
-    pitch: 0.0,
-    maxLeft: 0.0,
-    maxRight: 0.0,
-    speed: 0.0,
-    latG: 0.0,
-    lonG: 0.0,
-    totalG: 0.0,
-    sats: 0,
-    sdReady: false
-  };
+  let maxLeft = 0, maxRight = 0;
+  let waveLean = new Array(80).fill(0);
+  let waveG = new Array(80).fill(1);
 
-  const maxHistory = 80;
-  let leanHistory = new Array(maxHistory).fill(0);
-  let gHistory = new Array(maxHistory).fill(0);
+  let map, marker, polyLine, gpsCoords = [];
+  let timerRunning = false, timerStart = 0, timerElapsed = 0, timerInt = null, lapCount = 0;
 
-  // ==========================================
-  // 3. ANALOG/DIGITAL GAUGE RENDERER
-  // ==========================================
-  function drawGauge(canvasId, value, minVal, maxVal, title, unit, accentColor, isBipolar = false) {
-    const canvas = document.getElementById(canvasId);
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2 + 6;
-    const radius = w * 0.41;
+  window.addEventListener('DOMContentLoaded', () => {
+    // Init Leaflet Map
+    map = L.map('map').setView([2.9264, 101.6964], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    marker = L.marker([2.9264, 101.6964]).addTo(map);
+    polyLine = L.polyline([], { color: '#00e5ff', weight: 4 }).addTo(map);
 
-    ctx.clearRect(0, 0, w, h);
-
-    const startAngle = (135 * Math.PI) / 180;
-    const endAngle = (405 * Math.PI) / 180;
-    const totalAngle = endAngle - startAngle;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, startAngle, endAngle);
-    ctx.strokeStyle = '#1E2631';
-    ctx.lineWidth = 14;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    const clamped = Math.max(minVal, Math.min(maxVal, value));
-    ctx.beginPath();
-    if (isBipolar) {
-      const zeroAngle = startAngle + totalAngle * 0.5;
-      const valAngle = startAngle + ((clamped - minVal) / (maxVal - minVal)) * totalAngle;
-      ctx.arc(cx, cy, radius, Math.min(zeroAngle, valAngle), Math.max(zeroAngle, valAngle));
-    } else {
-      const valAngle = startAngle + ((clamped - minVal) / (maxVal - minVal)) * totalAngle;
-      ctx.arc(cx, cy, radius, startAngle, valAngle);
-    }
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 14;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    const steps = 6;
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillStyle = '#90A4AE';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    for (let i = 0; i <= steps; i++) {
-      const frac = i / steps;
-      const angle = startAngle + frac * totalAngle;
-      const tickVal = Math.round(minVal + frac * (maxVal - minVal));
-
-      const x1 = cx + Math.cos(angle) * (radius - 13);
-      const y1 = cy + Math.sin(angle) * (radius - 13);
-      const x2 = cx + Math.cos(angle) * (radius - 21);
-      const y2 = cy + Math.sin(angle) * (radius - 21);
-
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = '#607D8B';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const lx = cx + Math.cos(angle) * (radius - 34);
-      const ly = cy + Math.sin(angle) * (radius - 34);
-      ctx.fillText(isBipolar ? Math.abs(tickVal) : tickVal, lx, ly);
+    // Load saved EMQX config
+    const saved = JSON.parse(localStorage.getItem('motogp_emqx') || '{}');
+    if (saved.broker) {
+      document.getElementById('cfgBroker').value = saved.broker;
+      document.getElementById('cfgPortEsp').value = saved.portEsp || 8883;
+      document.getElementById('cfgPortWeb').value = saved.portWeb || 8084;
+      document.getElementById('cfgTopic').value = saved.topic || 'telemetry_ride';
+      document.getElementById('cfgUser').value = saved.user || '';
+      document.getElementById('cfgPass').value = saved.pass || '';
+      document.getElementById('mqttSavedTag').style.display = 'inline';
+      connectWebMqtt(saved);
     }
 
-    const needleAngle = startAngle + ((clamped - minVal) / (maxVal - minVal)) * totalAngle;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(needleAngle) * (radius - 16), cy + Math.sin(needleAngle) * (radius - 16));
-    ctx.strokeStyle = '#FF3D00';
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.stroke();
+    drawWaveform();
+    tryAutoBleReconnect();
+  });
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-
-    ctx.fillStyle = '#78909C';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText(title, cx, cy - 28);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 24px sans-serif';
-    const displayNum = isBipolar ? Math.abs(value).toFixed(1) : Math.round(value);
-    ctx.fillText(displayNum, cx, cy + 36);
-
-    ctx.fillStyle = accentColor;
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText(unit, cx, cy + 54);
+  function showToast(msg) {
+    const el = document.getElementById('sysToast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, 3400);
   }
 
-  // ==========================================
-  // 4. WAVEFORM GRAPH RENDERER
-  // ==========================================
-  function drawGraph() {
-    const canvas = document.getElementById('telemetryGraph');
-    const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = rect.width - 16;
-    canvas.height = rect.height - 28;
-
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const midY = h / 2;
-
-    ctx.clearRect(0, 0, w, h);
-
-    ctx.strokeStyle = '#1E2631';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
-    ctx.lineTo(w, midY);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.strokeStyle = '#00E5FF';
-    ctx.lineWidth = 2;
-    leanHistory.forEach((val, idx) => {
-      const x = (idx / (maxHistory - 1)) * w;
-      const y = midY - (val / 60) * (h * 0.45);
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.strokeStyle = '#00E676';
-    ctx.lineWidth = 2;
-    gHistory.forEach((val, idx) => {
-      const x = (idx / (maxHistory - 1)) * w;
-      const y = h - 6 - (Math.min(val, 2.5) / 2.5) * (h - 12);
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('pane-' + name).classList.add('active');
+    btn.classList.add('active');
+    if (name === 'map' && map) setTimeout(() => map.invalidateSize(), 200);
   }
 
-  // ==========================================
-  // 5. UI UPDATE & JSON PARSER
-  // ==========================================
-  function updateDashboardUI() {
-    let leanDir = 'UPRIGHT';
-    if (telemetry.lean < -1.5) leanDir = 'LEFT (°)';
-    else if (telemetry.lean > 1.5) leanDir = 'RIGHT (°)';
-
-    drawGauge('leanGauge', telemetry.lean, -60, 60, 'LEAN ANGLE', leanDir, '#00E5FF', true);
-    drawGauge('speedGauge', telemetry.speed, 0, 180, 'GPS SPEED', 'km/h', '#00E676', false);
-
-    document.getElementById('valLean').textContent = `${telemetry.lean.toFixed(1)}°`;
-    document.getElementById('valSpeed').textContent = `${telemetry.speed.toFixed(1)} km/h`;
-    document.getElementById('valPitch').textContent = `${telemetry.pitch.toFixed(1)}°`;
-    document.getElementById('valTotalG').textContent = `${telemetry.totalG.toFixed(2)} G`;
-    document.getElementById('valMaxLean').textContent = `${Math.round(telemetry.maxLeft)}° / ${Math.round(telemetry.maxRight)}°`;
-    document.getElementById('valLatLonG').textContent = `${telemetry.latG.toFixed(2)} / ${telemetry.lonG.toFixed(2)}`;
-    document.getElementById('valSats').textContent = `${telemetry.sats} Sats`;
-    document.getElementById('valSd').textContent = telemetry.sdReady ? 'ACTIVE' : 'NO SD';
-
-    leanHistory.push(telemetry.lean);
-    leanHistory.shift();
-    gHistory.push(telemetry.totalG);
-    gHistory.shift();
-
-    drawGraph();
-  }
-
-  function handleIncomingJson(rawString) {
+  // --- BLE DIRECT ---
+  async function tryAutoBleReconnect() {
+    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
     try {
-      const data = JSON.parse(rawString);
-      if (data.lean !== undefined) telemetry.lean = parseFloat(data.lean);
-      if (data.pitch !== undefined) telemetry.pitch = parseFloat(data.pitch);
-      if (data.max_left !== undefined) telemetry.maxLeft = parseFloat(data.max_left);
-      if (data.max_right !== undefined) telemetry.maxRight = parseFloat(data.max_right);
-      if (data.speed_kmh !== undefined) telemetry.speed = parseFloat(data.speed_kmh);
-      if (data.latG !== undefined) telemetry.latG = parseFloat(data.latG);
-      if (data.lonG !== undefined) telemetry.lonG = parseFloat(data.lonG);
-      if (data.totalG !== undefined) telemetry.totalG = parseFloat(data.totalG);
-      if (data.sats !== undefined) telemetry.sats = parseInt(data.sats);
-      if (data.sd_ready !== undefined) telemetry.sdReady = Boolean(data.sd_ready);
-
-      updateDashboardUI();
-    } catch (e) {
-      console.warn('JSON parse error:', e);
-    }
+      const devices = await navigator.bluetooth.getDevices();
+      const found = devices.find(d => d.name && d.name.includes("MotoGP_Telemetry"));
+      if (found) {
+        showToast("🔄 Menyambung semula BLE ke " + found.name + "...");
+        await bindBleDevice(found);
+      }
+    } catch (e) {}
   }
 
-  function setStatus(text, isConnected) {
-    const box = document.getElementById('statusBox');
-    const label = document.getElementById('statusText');
-    label.textContent = text;
-    if (isConnected) box.classList.add('status-connected');
-    else box.classList.remove('status-connected');
-  }
-
-  // ==========================================
-  // 6. WEB BLUETOOTH (BLE DIRECT)
-  // ==========================================
   async function connectBLE() {
     if (!navigator.bluetooth) {
-      showToast('Gunakan Google Chrome Android untuk Web Bluetooth');
+      alert("Web Bluetooth tidak disokong pelayar ini. Sila buka menggunakan Google Chrome di Android.");
       return;
     }
-
     try {
-      setStatus('Mengimbas MotoGP_Telemetry_C3...', false);
-      bleDevice = await navigator.bluetooth.requestDevice({
-        filters: [{ namePrefix: 'MotoGP' }],
-        optionalServices: [BLE_SERVICE_UUID]
+      showToast("🔍 Mengimbas MotoGP_Telemetry_C3...");
+      const dev = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: "MotoGP_Telemetry" }],
+        optionalServices: [SERVICE_UUID]
       });
-
-      bleDevice.addEventListener('gattserverdisconnected', () => {
-        setStatus('ESP32 BLE Terputus', false);
-        showToast('Sambungan BLE terputus');
-      });
-
-      const server = await bleDevice.gatt.connect();
-      const service = await server.getPrimaryService(BLE_SERVICE_UUID);
-      const txChar = await service.getCharacteristic(BLE_CHAR_TX_UUID);
-      bleRxChar = await service.getCharacteristic(BLE_CHAR_RX_UUID);
-
-      await txChar.startNotifications();
-      txChar.addEventListener('characteristicvaluechanged', (event) => {
-        const decoder = new TextDecoder('utf-8');
-        const jsonStr = decoder.decode(event.target.value);
-        handleIncomingJson(jsonStr);
-      });
-
-      activeMode = 'BLE';
-      updateNavActive();
-      setStatus('ESP32 BLE Connected', true);
-      showToast('Berjaya disambung ke ESP32-C3 BLE!');
-    } catch (error) {
-      setStatus('ESP32 BLE Standby', false);
-      showToast('Imbasan BLE dibatalkan / gagal');
+      await bindBleDevice(dev);
+    } catch (err) {
+      showToast("BLE dibatalkan: " + err.message);
     }
   }
 
-  // ==========================================
-  // 7. WIFI / EMQX CLOUD MQTT
-  // ==========================================
-  function openMqttModal() {
-    document.getElementById('mqttModal').style.display = 'flex';
+  async function bindBleDevice(dev) {
+    bleDevice = dev;
+    bleDevice.addEventListener('gattserverdisconnected', () => {
+      document.getElementById('dotBle').className = 'dot warn';
+      document.getElementById('txtBle').textContent = 'ESP32 BLE Standby';
+      document.getElementById('btnBleScan').textContent = '⚡ BLE SCAN';
+      showToast("⚠️ Sambungan BLE terputus");
+    });
+
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    txChar = await service.getCharacteristic(CHAR_TX_UUID);
+    rxChar = await service.getCharacteristic(CHAR_RX_UUID);
+
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged', onBleNotify);
+
+    document.getElementById('dotBle').className = 'dot live';
+    document.getElementById('txtBle').textContent = 'BLE LIVE';
+    document.getElementById('btnBleScan').textContent = '✅ BLE CONNECTED';
+    showToast("✅ Tersambung ke " + bleDevice.name);
+
+    setTimeout(() => sendBleJson({ cmd: "GET_STATUS" }), 400);
   }
 
-  function closeMqttModal() {
-    document.getElementById('mqttModal').style.display = 'none';
-  }
-
-  function connectMQTT() {
-    autoSaveMqttPrefs();
-
-    const url = document.getElementById('mqttUrl').value.trim();
-    const topic = document.getElementById('mqttTopic').value.trim();
-    const username = document.getElementById('mqttUser').value.trim();
-    const password = document.getElementById('mqttPass').value;
-
-    if (!url || !topic) {
-      showToast('Sila masukkan Broker URL dan Topic');
+  async function sendBleJson(obj) {
+    if (!rxChar) {
+      showToast("⚠️ Sila sambung BLE ke ESP32 dahulu!");
       return;
     }
+    await rxChar.writeValue(new TextEncoder().encode(JSON.stringify(obj)));
+  }
 
-    closeMqttModal();
-    setStatus('Menyambung ke EMQX Cloud...', false);
+  function onBleNotify(ev) {
+    const txt = new TextDecoder().decode(ev.target.value);
+    try {
+      const msg = JSON.parse(txt);
 
-    if (mqttClient) {
-      mqttClient.end(true);
+      if (msg.type === "DATA") {
+        if (simInterval) toggleSimulate();
+        renderTelemetry(msg);
+      }
+      else if (msg.type === "WIFI_SCAN_START") {
+        document.getElementById('wifiResults').innerHTML = "<p style='font-size:12px; color:var(--cyan);'>⏳ ESP32 sedang mengimbas rangkaian Wi-Fi...</p>";
+      }
+      else if (msg.type === "WIFI_LIST") {
+        displayWifiNetworks(msg.networks || []);
+      }
+      else if (msg.type === "WIFI_CONNECTING") {
+        showToast("📶 ESP32 menyambung ke " + msg.ssid + "...");
+      }
+      else if (msg.type === "WIFI_CONNECTED") {
+        document.getElementById('dotWifi').className = 'dot live';
+        document.getElementById('txtWifi').textContent = 'Wi-Fi: ' + msg.ssid;
+        showToast("✅ Wi-Fi Berjaya Disambungkan!");
+        triggerEmqxNotification(msg);
+      }
+      else if (msg.type === "WIFI_FAILED") {
+        document.getElementById('dotWifi').className = 'dot warn';
+        document.getElementById('txtWifi').textContent = 'Wi-Fi Gagal';
+        showToast("❌ Gagal sambung Wi-Fi. Sila semak password.");
+      }
+      else if (msg.type === "MQTT_CONNECTED") {
+        document.getElementById('dotMqtt').className = 'dot live';
+        document.getElementById('txtMqtt').textContent = 'EMQX LIVE';
+        showToast("☁️ ESP32 aktif menghantar ke EMQX Cloud!");
+      }
+      else if (msg.type === "MQTT_FAILED") {
+        document.getElementById('dotMqtt').className = 'dot warn';
+        document.getElementById('txtMqtt').textContent = 'MQTT Err ' + msg.rc;
+        showToast("❌ Gagal sambung EMQX MQTT (Kod: " + msg.rc + ")");
+      }
+      else if (msg.type === "STATUS_INFO") {
+        if (msg.wifi) {
+          document.getElementById('dotWifi').className = 'dot live';
+          document.getElementById('txtWifi').textContent = 'Wi-Fi: ' + msg.ssid;
+        }
+        if (msg.mqtt) {
+          document.getElementById('dotMqtt').className = 'dot live';
+          document.getElementById('txtMqtt').textContent = 'EMQX LIVE';
+        }
+      }
+    } catch (e) {}
+  }
+
+  // --- OPTION 1: WIFI SCAN & CONNECT ---
+  function scanWifiEsp() {
+    sendBleJson({ cmd: "SCAN_WIFI" });
+  }
+
+  function displayWifiNetworks(list) {
+    const box = document.getElementById('wifiResults');
+    if (!list.length) {
+      box.innerHTML = "<p style='font-size:12px; color:var(--muted);'>Tiada rangkaian dijumpai. Cuba tekan Scan semula.</p>";
+      return;
+    }
+    box.innerHTML = "";
+    list.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'wifi-row';
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:800; font-size:13px;">${item.s || '(Hidden SSID)'}</div>
+          <div style="font-size:11px; color:var(--muted);">${item.e ? '🔒 Password Required' : '🔓 Open Wi-Fi'}</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; color:var(--cyan);">${item.r} dBm</span>
+      `;
+      row.onclick = () => {
+        document.querySelectorAll('.wifi-row').forEach(r => r.classList.remove('selected'));
+        row.classList.add('selected');
+        document.getElementById('wifiSsidInput').value = item.s;
+        document.getElementById('wifiPassInput').focus();
+      };
+      box.appendChild(row);
+    });
+  }
+
+  function connectWifiEsp() {
+    const ssid = document.getElementById('wifiSsidInput').value.trim();
+    const pass = document.getElementById('wifiPassInput').value;
+    if (!ssid) {
+      showToast("⚠️ Sila pilih atau masukkan nama Wi-Fi.");
+      return;
+    }
+    sendBleJson({ cmd: "SET_WIFI", ssid, pass });
+  }
+
+  // --- OPTION 2: AUTO NOTI EMQX MQTT ---
+  function triggerEmqxNotification(info) {
+    const saved = JSON.parse(localStorage.getItem('motogp_emqx') || '{}');
+    document.getElementById('emqxModalDesc').textContent =
+      `ESP32 bersambung ke "${info.ssid}" (${info.ip}). Lengkapkan maklumat EMQX MQTT untuk paparan di Aplikasi & Web:`;
+
+    document.getElementById('mBroker').value = info.broker || saved.broker || document.getElementById('cfgBroker').value;
+    document.getElementById('mTopic').value = info.topic || saved.topic || 'telemetry_ride';
+    document.getElementById('mUser').value = info.user || saved.user || '';
+    document.getElementById('mPass').value = saved.pass || '';
+    document.getElementById('emqxModal').classList.add('show');
+  }
+
+  function closeEmqxModal() {
+    document.getElementById('emqxModal').classList.remove('show');
+  }
+
+  function confirmEmqxModal() {
+    const cfg = {
+      broker: document.getElementById('mBroker').value.trim(),
+      portEsp: 8883,
+      portWeb: 8084,
+      topic: document.getElementById('mTopic').value.trim() || 'telemetry_ride',
+      user: document.getElementById('mUser').value.trim(),
+      pass: document.getElementById('mPass').value
+    };
+    document.getElementById('cfgBroker').value = cfg.broker;
+    document.getElementById('cfgTopic').value = cfg.topic;
+    document.getElementById('cfgUser').value = cfg.user;
+    document.getElementById('cfgPass').value = cfg.pass;
+
+    applyMqttAll(cfg);
+    closeEmqxModal();
+    switchTab('cockpit', document.querySelectorAll('.nav-btn')[0]);
+  }
+
+  function saveAndConnectMqtt() {
+    const cfg = {
+      broker: document.getElementById('cfgBroker').value.trim(),
+      portEsp: parseInt(document.getElementById('cfgPortEsp').value) || 8883,
+      portWeb: parseInt(document.getElementById('cfgPortWeb').value) || 8084,
+      topic: document.getElementById('cfgTopic').value.trim() || 'telemetry_ride',
+      user: document.getElementById('cfgUser').value.trim(),
+      pass: document.getElementById('cfgPass').value
+    };
+    applyMqttAll(cfg);
+  }
+
+  function clearMqttSettings() {
+    localStorage.removeItem('motogp_emqx');
+    document.getElementById('cfgUser').value = '';
+    document.getElementById('cfgPass').value = '';
+    document.getElementById('mqttSavedTag').style.display = 'none';
+    showToast("Tetapan EMQX dipadam.");
+  }
+
+  function applyMqttAll(cfg) {
+    if (!cfg.broker) {
+      showToast("⚠️ Sila masukkan Broker Host EMQX.");
+      return;
+    }
+    localStorage.setItem('motogp_emqx', JSON.stringify(cfg));
+    document.getElementById('mqttSavedTag').style.display = 'inline';
+
+    // Hantar ke ESP32 jika BLE bersambung
+    if (rxChar) {
+      sendBleJson({
+        cmd: "SET_MQTT",
+        broker: cfg.broker,
+        port: cfg.portEsp,
+        user: cfg.user,
+        pass: cfg.pass,
+        topic: cfg.topic
+      });
     }
 
-    mqttClient = mqtt.connect(url, {
-      username: username,
-      password: password,
-      clientId: 'cockpit_pwa_' + Math.random().toString(16).substring(2, 8),
+    // Sambung Web / Apps ke EMQX Cloud WSS
+    connectWebMqtt(cfg);
+  }
+
+  function connectWebMqtt(cfg) {
+    if (mqttClient) {
+      try { mqttClient.end(); } catch (e) {}
+    }
+    const wssUrl = `wss://${cfg.broker}:${cfg.portWeb || 8084}/mqtt`;
+    mqttClient = mqtt.connect(wssUrl, {
+      username: cfg.user,
+      password: cfg.pass,
       reconnectPeriod: 3000
     });
 
     mqttClient.on('connect', () => {
-      activeMode = 'MQTT';
-      updateNavActive();
-      setStatus('Wi-Fi MQTT Connected', true);
-      mqttClient.subscribe(topic);
-      showToast('Disambung ke EMQX MQTT!');
+      document.getElementById('dotMqtt').className = 'dot live';
+      document.getElementById('txtMqtt').textContent = 'EMQX LIVE';
+      mqttClient.subscribe(cfg.topic || 'telemetry_ride');
     });
 
-    mqttClient.on('message', (t, payload) => {
-      handleIncomingJson(payload.toString());
-    });
-
-    mqttClient.on('error', () => {
-      setStatus('Ralat Sambungan MQTT', false);
+    mqttClient.on('message', (topic, payload) => {
+      // Jika BLE tidak aktif (contohnya lihat dari Web GitHub Pages di PC), papar data EMQX Cloud
+      if (!bleDevice || !bleDevice.gatt.connected) {
+        try {
+          const d = JSON.parse(payload.toString());
+          if (d.type === "DATA") renderTelemetry(d);
+        } catch (e) {}
+      }
     });
   }
 
-  // ==========================================
-  // 8. COMMANDS & SIMULATOR
-  // ==========================================
-  async function sendCommand(cmd) {
-    if (activeMode === 'BLE' && bleRxChar) {
-      const encoder = new TextEncoder();
-      await bleRxChar.writeValue(encoder.encode(cmd));
-      showToast(`Arahan BLE dihantar: ${cmd}`);
-    } else if (activeMode === 'MQTT' && mqttClient && mqttClient.connected) {
-      const topic = document.getElementById('mqttTopic').value.trim();
-      mqttClient.publish(topic, cmd);
-      showToast(`Arahan MQTT dihantar: ${cmd}`);
+  // --- UI RENDERING & WAVEFORM ---
+  function renderTelemetry(d) {
+    const lean = parseFloat(d.lean || 0);
+    const absL = Math.abs(lean).toFixed(1);
+    document.getElementById('valLean').textContent = absL + "°";
+
+    const fill = document.getElementById('leanFill');
+    const pct = Math.min(Math.abs(lean) / 60 * 50, 50);
+
+    if (lean < -1.5) {
+      document.getElementById('valLeanDir').textContent = "◀ LEFT LEAN";
+      fill.style.left = (50 - pct) + "%";
+      fill.style.width = pct + "%";
+      if (Math.abs(lean) > maxLeft) maxLeft = Math.abs(lean);
+    } else if (lean > 1.5) {
+      document.getElementById('valLeanDir').textContent = "RIGHT LEAN ▶";
+      fill.style.left = "50%";
+      fill.style.width = pct + "%";
+      if (lean > maxRight) maxRight = lean;
     } else {
-      showToast(`Mod Demo: Arahan ${cmd}`);
-      if (cmd === 'RESET_MAX') resetLocalMax();
+      document.getElementById('valLeanDir').textContent = "UPRIGHT";
+      fill.style.left = "50%";
+      fill.style.width = "0%";
     }
+
+    document.getElementById('valMaxLR').textContent = `${Math.round(maxLeft)}° / ${Math.round(maxRight)}°`;
+    document.getElementById('valSpeed').textContent = parseFloat(d.spd || 0).toFixed(1);
+    document.getElementById('valPitch').textContent = parseFloat(d.pitch || 0).toFixed(1) + "°";
+
+    const g = parseFloat(d.g || 1);
+    document.getElementById('valG').textContent = g.toFixed(2) + " G";
+
+    const lat = parseFloat(d.lat || 0);
+    const lng = parseFloat(d.lng || 0);
+    document.getElementById('valLatLon').textContent = `${lat.toFixed(4)} / ${lng.toFixed(4)}`;
+    document.getElementById('valSats').textContent = `${d.sats || 0} Sats`;
+    document.getElementById('sdBadge').textContent = d.sd ? "SD Card Log: READY" : "SD Card Log: NONE";
+    document.getElementById('sdBadge').style.color = d.sd ? "var(--green)" : "var(--muted)";
+
+    if (lat !== 0 && lng !== 0 && map) {
+      const pt = [lat, lng];
+      marker.setLatLng(pt);
+      gpsCoords.push(pt);
+      polyLine.setLatLngs(gpsCoords);
+      map.panTo(pt);
+    }
+
+    waveLean.push(lean);
+    waveLean.shift();
+    waveG.push(g);
+    waveG.shift();
+    drawWaveform();
   }
 
-  function resetLocalMax() {
-    telemetry.maxLeft = 0;
-    telemetry.maxRight = 0;
-    updateDashboardUI();
-    showToast('Rekod Max Lean diset semula');
+  function drawWaveform() {
+    const canvas = document.getElementById('waveCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Center line
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    // Lean Line (Cyan)
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    waveLean.forEach((v, i) => {
+      const x = (i / (waveLean.length - 1)) * w;
+      const y = (h / 2) - (v / 60) * (h * 0.45);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // G-Force Line (Green)
+    ctx.strokeStyle = '#00e676';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    waveG.forEach((v, i) => {
+      const x = (i / (waveG.length - 1)) * w;
+      const y = h - ((v / 2.5) * h * 0.85);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
   }
 
-  function toggleSimulation() {
+  function calibrateTare() {
+    sendBleJson({ cmd: "CALIBRATE" });
+  }
+
+  function clearPeaks() {
+    maxLeft = 0;
+    maxRight = 0;
+    document.getElementById('valMaxLR').textContent = "0° / 0°";
+    showToast("Peak Lean Angle ditetapkan semula.");
+  }
+
+  function toggleSimulate() {
     const btn = document.getElementById('btnSim');
     if (simInterval) {
       clearInterval(simInterval);
       simInterval = null;
-      btn.classList.remove('active-sim');
-      btn.textContent = '▶ SIMULATE';
-      setStatus('Simulasi Dihentikan', false);
+      btn.textContent = "▶ SIMULATE";
+      return;
+    }
+    btn.textContent = "⏹ STOP SIM";
+    let t = 0;
+    simInterval = setInterval(() => {
+      t += 0.15;
+      const simLean = Math.sin(t) * 42;
+      const simSpd = 85 + Math.cos(t * 0.6) * 45;
+      const simPitch = Math.cos(t * 1.2) * 8;
+      const simG = 1.0 + Math.abs(Math.sin(t)) * 0.75;
+      renderTelemetry({
+        lean: simLean,
+        spd: simSpd,
+        pitch: simPitch,
+        g: simG,
+        lat: 2.9264 + Math.sin(t * 0.1) * 0.002,
+        lng: 101.6964 + Math.cos(t * 0.1) * 0.002,
+        sats: 9,
+        sd: true
+      });
+    }, 100);
+  }
+
+  // --- LAP TIMER ---
+  function formatMs(ms) {
+    const m = Math.floor(ms / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    const d = Math.floor((ms % 1000) / 100);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+  }
+
+  function toggleTimer() {
+    if (!timerRunning) {
+      timerRunning = true;
+      timerStart = Date.now() - timerElapsed;
+      timerInt = setInterval(() => {
+        timerElapsed = Date.now() - timerStart;
+        document.getElementById('liveTimer').textContent = formatMs(timerElapsed);
+      }, 100);
     } else {
-      let t = 0;
-      btn.classList.add('active-sim');
-      btn.textContent = '⏹ STOP SIM';
-      setStatus('SIMULATOR ACTIVE', true);
-      simInterval = setInterval(() => {
-        t += 0.08;
-        const simLean = Math.sin(t) * 44;
-        const simSpeed = 85 + Math.sin(t * 0.5) * 65;
-        const simLatG = (simLean / 45) * 1.15;
-        const simLonG = Math.cos(t * 0.5) * 0.45;
-        const simTotalG = Math.sqrt(simLatG * simLatG + simLonG * simLonG);
-
-        if (simLean < 0 && Math.abs(simLean) > telemetry.maxLeft) telemetry.maxLeft = Math.abs(simLean);
-        if (simLean > 0 && simLean > telemetry.maxRight) telemetry.maxRight = simLean;
-
-        handleIncomingJson(JSON.stringify({
-          lean: simLean,
-          pitch: Math.cos(t * 0.7) * 8,
-          max_left: telemetry.maxLeft,
-          max_right: telemetry.maxRight,
-          speed_kmh: simSpeed,
-          latG: simLatG,
-          lonG: simLonG,
-          totalG: simTotalG,
-          sats: 11,
-          sd_ready: true
-        }));
-      }, 80);
+      timerRunning = false;
+      clearInterval(timerInt);
     }
   }
 
-  function switchMode(mode) {
-    activeMode = mode;
-    updateNavActive();
-    if (mode === 'BLE') connectBLE();
+  function recordLap() {
+    if (timerElapsed === 0) return;
+    lapCount++;
+    const div = document.createElement('div');
+    div.className = 'lap-item';
+    div.innerHTML = `<span><b>Lap ${lapCount}</b></span><span>${formatMs(timerElapsed)}</span>`;
+    document.getElementById('lapList').prepend(div);
   }
 
-  function updateNavActive() {
-    document.getElementById('navBle').classList.toggle('active', activeMode === 'BLE');
-    document.getElementById('navMqtt').classList.toggle('active', activeMode === 'MQTT');
+  function resetLaps() {
+    timerRunning = false;
+    clearInterval(timerInt);
+    timerElapsed = 0;
+    lapCount = 0;
+    document.getElementById('liveTimer').textContent = "00:00.0";
+    document.getElementById('lapList').innerHTML = "";
+    gpsCoords = [];
+    if (polyLine) polyLine.setLatLngs([]);
   }
-
-  function showToast(msg) {
-    const toast = document.getElementById('toast');
-    toast.textContent = msg;
-    toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 2500);
-  }
-
-  window.addEventListener('resize', drawGraph);
-  window.addEventListener('load', () => {
-    setupPWA();
-    loadMqttPrefs();
-    updateDashboardUI();
-  });
 </script>
 </body>
 </html>
