@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
     <script src="./paho-mqtt-min.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com" />
+    <script src="https://unpkg.com"></script>
     <style>
         :root {
             --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
@@ -65,7 +65,6 @@
         .progress-bg { flex: 1; height: 16px; background: #0b0e11; border: 1px solid var(--border-color); border-radius: 3px; overflow: hidden; }
         .fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.08s linear; }
         .fill-throttle { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.08s linear; }
-
         /* Extra Lean & Pitch Meters below Visual Analysis */
         .extra-meters-row {
             display: grid;
@@ -192,7 +191,6 @@
             <option value="45">45°</option>
         </select>
     </div>
-
     <div class="main-layout">
         <div class="sidebar">
             <div class="card">
@@ -322,38 +320,10 @@
                     <div style="font-weight: 700; font-size: 13px;">Passive GPS Tracker / GPS Data Logger</div>
                     <div class="toolbar-controls">
                         <div class="toggle-group" id="mapStyleGroup" style="display:none;">
-                            <button class="toggle-btn active" id="btnStreet" onclick="setMapLayer('street')">Street</button>
-                            <button class="toggle-btn" id="btnSat" onclick="setMapLayer('satellite')">Satellite</button>
-                        </div>
-                        <div class="toggle-group">
-                            <button class="toggle-btn active" id="btnPassive" onclick="setTrackerMode('passive')">Passive</button>
-                            <button class="toggle-btn" id="btnMap" onclick="setTrackerMode('map')">Map</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="canvas-container">
-                    <canvas id="passiveCanvas"></canvas>
-                    <div id="mapView"></div>
-                    <div class="records-hud">
-                        <div style="color: var(--accent-yellow);">⚡ Max Top Speed: <span id="hudTopSpeed">0.0 km/h</span></div>
-                        <div style="color: var(--accent-red);">🛑 Max Brake (+Pitch): <span id="hudMaxBrake">0.0°</span></div>
-                        <div style="color: var(--accent-green);">🚀 Max Throttle (-Pitch): <span id="hudMaxThrottle">0.0°</span></div>
-                    </div>
-                    <div class="gps-status-badge" id="gpsStatusBadge">📡 GPS: Waiting Fix</div>
-                    <div class="cam-box">
-                        <div class="colour-bars">
-                            <span style="background:#ffffff"></span><span style="background:#ffcc00"></span>
-                            <span style="background:#00d2ff"></span><span style="background:#34c759"></span>
-                            <span style="background:#ff2d55"></span><span style="background:#ff3b30"></span>
-                            <span style="background:#007aff"></span>
-                        </div>
-                        <div class="cam-footer">CAM FEED PLACEHOLDER (COLOUR BAR)</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+---
 
+### Bahagian 4 daripada 5
+```html
     <script>
         // ================= BROKER EMQX WSS DITANAM AUTO =================
         const AUTO_EMQX_WSS_HOST = "wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt";
@@ -548,27 +518,208 @@
                                   maxGyroLean >= 55 ? 'Super Sport' :
                                   maxGyroLean >= 50 ? 'Street Bike' :
                                   maxGyroLean >= 40 ? 'Scooter' : 'UPRIGHT';
-                document.getElementById('maxGyroLevelText').innerText = maxGyroLean.toFixed(1) + '° ' + gyroLevel;
+                ---
+
+### Bahagian 4 daripada 5
+```html
+    <script>
+        // ================= BROKER EMQX WSS DITANAM AUTO =================
+        const AUTO_EMQX_WSS_HOST = "wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt";
+
+        setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
+        let mqttClient = null, gpsHistory = [], bytesReceivedSec = 0, maxLeftLean = 0, maxRightLean = 0, maxGyroLean = 0;
+        let lastGpsValid = false;
+        let records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
+        let histSpeed = Array(50).fill(0), histThrottle = Array(50).fill(0), histBrake = Array(50).fill(0), histG = Array(50).fill(0);
+        let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
+        let streetLayer = null, satLayer = null;
+
+        setInterval(() => { document.getElementById('rxSpeed').innerText = (bytesReceivedSec / 1024).toFixed(2) + ' KB/s'; bytesReceivedSec = 0; }, 1000);
+
+        function initMap() {
+            if (leafletMap) return;
+            if (typeof L === 'undefined') {
+                alert("Pustaka peta (Leaflet) gagal dimuatkan. Sila pastikan sambungan internet aktif.");
+                return;
+            }
+            leafletMap = L.map('mapView').setView([3.157900, 101.711600], 16);
+            streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+            satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; Esri',
+                maxZoom: 19
+            });
+            streetLayer.addTo(leafletMap);
+            mapTrackLine = L.polyline([], { color: '#00d2ff', weight: 4 }).addTo(leafletMap);
+        }
+
+        function setMapLayer(type) {
+            if (!leafletMap) initMap();
+            if (!leafletMap) return;
+            document.getElementById('btnStreet').classList.toggle('active', type === 'street');
+            document.getElementById('btnSat').classList.toggle('active', type === 'satellite');
+            if (type === 'street') {
+                if (leafletMap.hasLayer(satLayer)) leafletMap.removeLayer(satLayer);
+                if (!leafletMap.hasLayer(streetLayer)) streetLayer.addTo(leafletMap);
+            } else {
+                if (leafletMap.hasLayer(streetLayer)) leafletMap.removeLayer(streetLayer);
+                if (!leafletMap.hasLayer(satLayer)) satLayer.addTo(leafletMap);
             }
         }
 
-        function processTelemetry(data) {
-            if (data.up_kbps !== undefined) document.getElementById('txSpeed').innerText = parseFloat(data.up_kbps).toFixed(2) + ' KB/s';
-            if (data.sd !== undefined) {
-                const sdEl = document.getElementById('sdStatus');
-                sdEl.innerText = data.sd ? 'READY' : 'NO CARD';
-                sdEl.style.color = data.sd ? '#34c759' : '#ff3b30';
+        function setTrackerMode(mode) {
+            activeMode = mode;
+            document.getElementById('btnPassive').classList.toggle('active', mode === 'passive');
+            document.getElementById('btnMap').classList.toggle('active', mode === 'map');
+            document.getElementById('passiveCanvas').style.display = mode === 'passive' ? 'block' : 'none';
+            document.getElementById('mapView').style.display = mode === 'map' ? 'block' : 'none';
+            document.getElementById('mapStyleGroup').style.display = mode === 'map' ? 'flex' : 'none';
+            if (mode === 'passive') {
+                renderPassiveCanvas();
+            } else {
+                initMap();
+                if (leafletMap) {
+                    setTimeout(() => {
+                        leafletMap.invalidateSize(true);
+                        renderMap();
+                    }, 120);
+                }
+            }
+        }
+
+        function saveAndConnect() {
+            const host = AUTO_EMQX_WSS_HOST;
+            const username = document.getElementById('emqxUser').value.trim();
+            const password = document.getElementById('emqxPass').value.trim();
+            const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
+
+            localStorage.setItem('emqx_user', username);
+            localStorage.setItem('emqx_pass', password);
+            localStorage.setItem('emqx_topic', topic);
+
+            if (typeof mqtt === 'undefined') {
+                document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
+                document.getElementById('connState').innerText = 'Offline Mode';
+                return;
             }
 
-            // Penyelarasan JSON ESP32 (json_ino.txt): lean ikut roll/lean, pitch ikut pitch, speed_kmh, totalG
-            const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
-            const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
-            const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
-            const latG = parseFloat(data.latG ?? 0) || 0;
-            const lonG = parseFloat(data.lonG ?? 0) || 0;
-            const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
-            const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
+            if (mqttClient) {
+                try { mqttClient.end(true); } catch (e) {}
+            }
+            document.getElementById('mqttStatus').innerText = '🟡 Connecting...';
+            document.getElementById('mqttStatus').style.color = '#ffcc00';
 
+            try {
+                mqttClient = mqtt.connect(host, {
+                    username: username || undefined,
+                    password: password || undefined,
+                    clientId: 'dash_test_' + Math.random().toString(16).substr(2, 6),
+                    reconnectPeriod: 5000
+                });
+                mqttClient.on('connect', () => {
+                    document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
+                    document.getElementById('mqttStatus').style.color = '#34c759';
+                    document.getElementById('connState').innerText = 'Connected';
+                    document.getElementById('connState').style.color = '#34c759';
+                    mqttClient.subscribe(topic);
+                });
+                mqttClient.on('error', () => {
+                    document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
+                    document.getElementById('mqttStatus').style.color = '#ff3b30';
+                    document.getElementById('connState').innerText = 'Error';
+                    document.getElementById('connState').style.color = '#ff3b30';
+                });
+                mqttClient.on('message', (t, msg) => {
+                    bytesReceivedSec += msg.length;
+                    const str = msg.toString();
+                    try { processTelemetry(JSON.parse(str)); } catch (e) {}
+                });
+            } catch (err) {
+                console.warn("MQTT init skipped:", err);
+            }
+        }
+
+        function buildCurrentCsv() {
+            let csv = "Time,Latitude,Longitude,Speed_kmh,Lean_Angle_deg,Pitch_deg,G_Force\n";
+            gpsHistory.forEach((p, idx) => {
+                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${(p.lean || 0).toFixed(2)},${p.pitch.toFixed(2)},${(p.gforce || 0).toFixed(2)}\n`;
+            });
+            return csv;
+        }
+
+        function syncSessionToOffline() {
+            if (gpsHistory.length > 0) {
+                localStorage.setItem('esp32_last_sd_csv', buildCurrentCsv());
+            }
+        }
+
+        function updateMotoGPGauge(leanDeg, speedKmh) {
+            const absLean = Math.min(90, Math.abs(leanDeg));
+            const leanEl = document.getElementById('vaLean');
+            leanEl.textContent = Math.round(absLean) + '°';
+            leanEl.setAttribute('fill', absLean >= 64 ? '#ff1e1e' : '#ffffff');
+            document.getElementById('vaSpeed').textContent = Math.round(speedKmh);
+
+            const segContainer = document.getElementById('gaugeSegments');
+            segContainer.innerHTML = '';
+
+            const segmentColors = ['#18a838', '#8ea818', '#b88614', '#b85010', '#a81c14', '#ff1e1e'];
+            const totalBlocks = 6;
+            const isLeft = leanDeg < 0;
+
+            const cx = 95, cy = 92, rInner = 54, rOuter = 69;
+            const baseStepDeg = 64 / 5;
+            const gapDeg = 1.4;
+
+            for (let i = 0; i < totalBlocks; i++) {
+                let startOffset, endOffset, isLit;
+
+                if (i < 5) {
+                    startOffset = i * baseStepDeg + gapDeg / 2;
+                    endOffset = (i + 1) * baseStepDeg - gapDeg / 2;
+                    const blockThreshold = (i / 5) * 64;
+                    isLit = absLean > 1 && absLean > blockThreshold;
+                } else {
+                    startOffset = 64 + gapDeg / 2;
+                    endOffset = 90 - gapDeg / 2;
+                    isLit = absLean >= 64;
+                }
+
+                const a1 = isLeft ? (-90 - endOffset) : (-90 + startOffset);
+                const a2 = isLeft ? (-90 - startOffset) : (-90 + endOffset);
+
+                const rad1 = a1 * Math.PI / 180;
+                const rad2 = a2 * Math.PI / 180;
+
+                const x1Out = cx + rOuter * Math.cos(rad1), y1Out = cy + rOuter * Math.sin(rad1);
+                const x2Out = cx + rOuter * Math.cos(rad2), y2Out = cy + rOuter * Math.sin(rad2);
+                const x2In  = cx + rInner * Math.cos(rad2), y2In  = cy + rInner * Math.sin(rad2);
+                const x1In  = cx + rInner * Math.cos(rad1), y1In  = cy + rInner * Math.sin(rad1);
+
+                const pathData = `M ${x1Out.toFixed(1)} ${y1Out.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${x2Out.toFixed(1)} ${y2Out.toFixed(1)} L ${x2In.toFixed(1)} ${y2In.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${x1In.toFixed(1)} ${y1In.toFixed(1)} Z`;
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                path.setAttribute('d', pathData);
+                path.setAttribute('fill', isLit ? segmentColors[i] : '#14181f');
+                segContainer.appendChild(path);
+            }
+        }
+
+        function updateGyroLevel(absVal) {
+            if (absVal > maxGyroLean) {
+                maxGyroLean = absVal;
+                const gyroLevel = maxGyroLean >= 64 ? 'MotoGP' :
+                                  maxGyroLean >= 61 ? 'SBK' :
+                                  maxGyroLean >= 55 ? 'Super Sport' :
+                                  maxGyroLean >= 50 ? 'Street Bike' :
+                                  maxGyroLean >= 40 ? 'Scooter' : 'UPRIGHT';
+                                  ---
+
+### Bahagian 5 daripada 5
+```html
             updateMotoGPGauge(lean, speed);
             updateGyroLevel(Math.abs(lean));
 
@@ -756,135 +907,3 @@
             let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
             gpsHistory.forEach(p => { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); });
             const pad = 70, dLat = (maxLat - minLat) || 0.0001, dLng = (maxLng - minLng) || 0.0001;
-            const scale = Math.min((c.width - pad * 2) / dLng, (c.height - pad * 2) / dLat);
-            const offX = (c.width - dLng * scale) / 2, offY = (c.height - dLat * scale) / 2;
-            const toXY = (lat, lng) => ({ x: offX + (lng - minLng) * scale, y: c.height - (offY + (lat - minLat) * scale) });
-
-            ctx.beginPath(); ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
-            gpsHistory.forEach((p, i) => { const pt = toXY(p.lat, p.lng); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
-            ctx.stroke();
-
-            const lastPt = gpsHistory[gpsHistory.length - 1];
-            const curXY = toXY(lastPt.lat, lastPt.lng);
-            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(curXY.x, curXY.y, 6, 0, Math.PI * 2); ctx.fill();
-
-            const drawTag = (rec, txt, col, dx, dy) => {
-                if (rec.idx === -1) return;
-                const pt = toXY(rec.lat, rec.lng);
-                ctx.fillStyle = col; ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x + dx, pt.y + dy); ctx.stroke();
-                ctx.font = 'bold 11px Segoe UI'; ctx.fillText(txt, pt.x + dx + (dx > 0 ? 5 : -125), pt.y + dy + 4);
-            };
-            drawTag(records.topSpeed, `Top Speed: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 25, -18);
-            drawTag(records.maxBrake, `Max Brake: +${records.maxBrake.val.toFixed(1)}°`, '#ff3b30', -25, 22);
-            drawTag(records.maxThrottle, `Max Throttle: -${records.maxThrottle.val.toFixed(1)}°`, '#34c759', 25, 22);
-        }
-
-        function renderMap() {
-            if (!leafletMap) initMap();
-            if (!leafletMap || gpsHistory.length === 0) return;
-            const coords = gpsHistory.map(p => [p.lat, p.lng]);
-            mapTrackLine.setLatLngs(coords);
-            const lastCoord = coords[coords.length - 1];
-            leafletMap.panTo(lastCoord, { animate: false });
-
-            if (mapRiderMarker) leafletMap.removeLayer(mapRiderMarker);
-            mapRiderMarker = L.circleMarker(lastCoord, { radius: 7, color: '#ffffff', fillColor: '#00d2ff', fillOpacity: 1 }).addTo(leafletMap);
-
-            const pin = (k, rec, txt, col, dir) => {
-                if (rec.idx === -1) return;
-                if (mapPins[k]) leafletMap.removeLayer(mapPins[k]);
-                mapPins[k] = L.circleMarker([rec.lat, rec.lng], { radius: 6, color: col, fillColor: col, fillOpacity: 1 }).addTo(leafletMap).bindTooltip(txt, { permanent: true, direction: dir, className: 'gps-callout-label' });
-            };
-            pin('speed', records.topSpeed, `⚡ Top: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 'right');
-            pin('brake', records.maxBrake, `🛑 Brake: +${records.maxBrake.val.toFixed(1)}°`, '#ff3b30', 'left');
-            pin('throttle', records.maxThrottle, `🚀 Throttle: -${records.maxThrottle.val.toFixed(1)}°`, '#34c759', 'bottom');
-        }
-
-        let simInt = null, simAngle = 0;
-        function toggleSim() {
-            const btn = document.getElementById('btnSim');
-            if (simInt) {
-                clearInterval(simInt);
-                simInt = null;
-                btn.innerText = '▶ Simulate Ride';
-                btn.classList.remove('running');
-                return;
-            }
-            btn.innerText = '⏹ Stop Simulation';
-            btn.classList.add('running');
-            simInt = setInterval(() => {
-                simAngle += 0.12;
-                const data = {
-                    up_kbps: (14.2 + Math.random() * 2).toFixed(1),
-                    sd: true,
-                    gps_valid: true,
-                    speed_kmh: Math.abs(Math.sin(simAngle) * 145) + 35,
-                    lean: Math.sin(simAngle * 1.5) * 90,
-                    pitch: Math.cos(simAngle * 2) * 24,
-                    totalG: Math.sin(simAngle * 1.5) * 1.1,
-                    lat: 3.157900 + Math.sin(simAngle) * 0.0025,
-                    lng: 101.711600 + Math.cos(simAngle) * 0.0035
-                };
-                bytesReceivedSec += JSON.stringify(data).length;
-                processTelemetry(data);
-            }, 100);
-        }
-
-        let timerRunning = false, startTime = 0, elapsed = 0, timerInt = null, lapCount = 1;
-        function toggleTimer() {
-            if (!timerRunning) { timerRunning = true; startTime = Date.now() - elapsed; timerInt = setInterval(() => { elapsed = Date.now() - startTime; document.getElementById('timerText').innerText = formatTime(elapsed); }, 100); }
-            else { timerRunning = false; clearInterval(timerInt); }
-        }
-        function formatTime(ms) { const s = Math.floor(ms / 1000), m = Math.floor(s / 60), d = Math.floor((ms % 1000) / 100); return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${d}`; }
-        function recordLap() { document.getElementById('lapHistory').innerHTML += `<div>L${lapCount}: ${formatTime(elapsed)}</div>`; lapCount++; document.getElementById('lapNum').innerText = 'Lap ' + lapCount; }
-        function resetTimer() { timerRunning = false; clearInterval(timerInt); elapsed = 0; document.getElementById('timerText').innerText = '00:00.0'; }
-        function resetMaxGyroLevel() {
-            maxGyroLean = 0;
-            document.getElementById('maxGyroLevelText').innerText = '0° UPRIGHT';
-        }
-        function resetAllData() {
-            gpsHistory = [];
-            maxLeftLean = 0; maxRightLean = 0; maxGyroLean = 0;
-            document.getElementById('maxGyroLevelText').innerText = '0° UPRIGHT';
-            records = { topSpeed: { val: 0, idx: -1 }, maxBrake: { val: 0, idx: -1 }, maxThrottle: { val: 0, idx: -1 } };
-            document.getElementById('pointCount').innerText = '0';
-            document.getElementById('hudTopSpeed').innerText = '0.0 km/h';
-            document.getElementById('hudMaxBrake').innerText = '0.0°';
-            document.getElementById('hudMaxThrottle').innerText = '0.0°';
-            document.getElementById('vaMaxLeft').innerText = '0.0°';
-            document.getElementById('vaMaxRight').innerText = '0.0°';
-            document.getElementById('maxLeftText').innerText = '0.0°';
-            document.getElementById('maxRightText').innerText = '0.0°';
-            updateMotoGPGauge(0, 0);
-            updateLeanAndPitchMeters(0, 0, parseFloat(document.getElementById('pitchScaleSel').value) || 30);
-            renderPassiveCanvas();
-            if (mapTrackLine) mapTrackLine.setLatLngs([]);
-            if (mapRiderMarker && leafletMap) { leafletMap.removeLayer(mapRiderMarker); mapRiderMarker = null; }
-            Object.values(mapPins).forEach(p => { if (p && leafletMap) leafletMap.removeLayer(p); });
-            mapPins = {};
-        }
-
-        window.onload = () => {
-            const savedUser = localStorage.getItem('emqx_user');
-            const savedPass = localStorage.getItem('emqx_pass');
-            const savedTopic = localStorage.getItem('emqx_topic');
-            if (savedUser) document.getElementById('emqxUser').value = savedUser;
-            if (savedPass) document.getElementById('emqxPass').value = savedPass;
-            if (savedTopic) document.getElementById('emqxTopic').value = savedTopic;
-
-            updateMotoGPGauge(0, 0);
-            renderPassiveCanvas();
-            if (savedUser && savedPass) saveAndConnect();
-            else {
-                document.getElementById('mqttStatus').innerText = '🟡 Masukkan MQTT User & Pass';
-                document.getElementById('connState').innerText = 'Waiting Auth';
-            }
-        };
-        window.addEventListener('resize', () => {
-            if (activeMode === 'passive') renderPassiveCanvas();
-            else if (leafletMap) leafletMap.invalidateSize();
-        });
-    </script>
-</body>
-</html>
