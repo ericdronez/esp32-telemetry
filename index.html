@@ -1,4 +1,20 @@
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
+    <script src="./paho-mqtt-min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
+            --text-main: #e6edf3; --text-muted: #8b949e;
+            --accent-blue: #00d2ff; --accent-red: #ff3b30;
+            --accent-green: #34c759; --accent-yellow: #ffcc00;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
         body { background-color: var(--bg-dark); color: var(--text-main); font-size: 12px; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; background: #101418; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
         .top-actions { display: flex; align-items: center; gap: 10px; }
