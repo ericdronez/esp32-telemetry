@@ -79,6 +79,21 @@
     .substat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; }
     .substat-val { font-size: 15px; font-weight: 800; color: var(--text-main); margin-top: 2px; }
 
+    /* PITCH BRAKING & ACCELERATE BARS */
+    .pitch-bars-wrap {
+      width: 100%; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .pitch-bar-row { display: flex; align-items: center; gap: 8px; }
+    .pitch-bar-label { width: 132px; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; }
+    .pitch-bar-track {
+      flex: 1; height: 10px; background: #090d14; border: 1px solid var(--border);
+      border-radius: 999px; overflow: hidden;
+    }
+    .pitch-bar-fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.1s linear; }
+    .pitch-bar-fill-accel { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.1s linear; }
+    .pitch-bar-pct { width: 42px; text-align: right; font-size: 11px; font-weight: 800; font-family: monospace; color: var(--text-main); }
+
     /* SENSOR METRICS GRID */
     .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     @media (max-width: 768px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
@@ -215,11 +230,25 @@
         <svg class="gauge-svg" viewBox="0 0 260 180">
           <path d="M 30 140 A 100 100 0 0 1 230 140" fill="none" stroke="#1c273a" stroke-width="16" stroke-linecap="round"/>
           <path id="speedArc" d="M 30 140 A 100 100 0 0 1 30 140" fill="none" stroke="#ff2a55" stroke-width="16" stroke-linecap="round"/>
-          <text id="speedValText" x="130" y="118" text-anchor="middle" fill="#ffffff" font-size="40" font-weight="900">0.0</text>
-          <text x="130" y="142" text-anchor="middle" fill="#ff2a55" font-size="12" font-weight="700" letter-spacing="2">KM/H</text>
+          <line x1="130" y1="30" x2="130" y2="50" stroke="#8b9bb4" stroke-width="2"/>
+          <text id="speedValText" x="130" y="114" text-anchor="middle" fill="#ffffff" font-size="38" font-weight="900">0.0</text>
+          <text x="130" y="133" text-anchor="middle" fill="#ff2a55" font-size="11" font-weight="700" letter-spacing="2">KM/H</text>
+          <text id="pitchGaugeText" x="130" y="150" text-anchor="middle" fill="#00f0ff" font-size="11" font-weight="800" letter-spacing="1">PITCH: 0.0°</text>
           <text x="28" y="165" fill="#8b9bb4" font-size="11" font-weight="700">0</text>
           <text x="232" y="165" text-anchor="end" fill="#8b9bb4" font-size="11" font-weight="700">300</text>
         </svg>
+        <div class="pitch-bars-wrap">
+          <div class="pitch-bar-row">
+            <span class="pitch-bar-label" style="color: var(--accent-red);">BRAKING (+PITCH)</span>
+            <div class="pitch-bar-track"><div class="pitch-bar-fill-brake" id="pitchBrakeBar"></div></div>
+            <span class="pitch-bar-pct" id="pitchBrakePct">0%</span>
+          </div>
+          <div class="pitch-bar-row">
+            <span class="pitch-bar-label" style="color: var(--accent-green);">ACCELERATE (-PITCH)</span>
+            <div class="pitch-bar-track"><div class="pitch-bar-fill-accel" id="pitchAccelBar"></div></div>
+            <span class="pitch-bar-pct" id="pitchAccelPct">0%</span>
+          </div>
+        </div>
         <div class="gauge-substats">
           <div class="substat-box">
             <div class="substat-label">TOP SPEED</div>
@@ -896,7 +925,15 @@
         return;
       }
 
-      if (data.type === "DATA" || data.speed !== undefined || data.roll !== undefined || data.lean !== undefined) {
+      if (
+        data.type === "DATA" ||
+        data.speed !== undefined ||
+        data.speed_kmh !== undefined ||
+        data.roll !== undefined ||
+        data.lean !== undefined ||
+        data.pitch !== undefined ||
+        data.pitch_deg !== undefined
+      ) {
         updateTelemetryDashboard(data);
       } else if (data.type === "WIFI_SCAN_START") {
         const box = document.getElementById("wifiListBox");
@@ -1075,6 +1112,7 @@
       document.getElementById("maxLeanL").textContent = "0.0°";
       document.getElementById("maxLeanR").textContent = "0.0°";
       document.getElementById("satsVal").textContent = "0° UPRIGHT";
+      updatePitchGaugeAndBars(0);
     }
 
     function normalizeLeanAngle(rawInput) {
@@ -1091,6 +1129,31 @@
       if (!Number.isFinite(raw)) return 0;
       lastRawPitch = raw;
       return raw - pitchZeroOffset;
+    }
+
+    function updatePitchGaugeAndBars(pitchDeg) {
+      const safePitch = Number.isFinite(pitchDeg) ? pitchDeg : 0;
+      const maxPitch = TELEMETRY_CONFIG.pitchMaxDeg;
+
+      let brakePct = 0;
+      let accelPct = 0;
+      if (safePitch > 0) {
+        brakePct = Math.min(100, Math.round((safePitch / maxPitch) * 100));
+      } else if (safePitch < 0) {
+        accelPct = Math.min(100, Math.round((Math.abs(safePitch) / maxPitch) * 100));
+      }
+
+      document.getElementById("pitchVal").textContent = `${safePitch.toFixed(1)}°`;
+      const pitchGaugeEl = document.getElementById("pitchGaugeText");
+      const signStr = safePitch > 0 ? `+${safePitch.toFixed(1)}°` : `${safePitch.toFixed(1)}°`;
+      pitchGaugeEl.textContent = `PITCH: ${signStr}`;
+      pitchGaugeEl.setAttribute("fill", safePitch > 0 ? "#ff2a55" : (safePitch < 0 ? "#00e676" : "#00f0ff"));
+
+      document.getElementById("pitchBrakeBar").style.width = `${brakePct}%`;
+      document.getElementById("pitchBrakePct").textContent = `${brakePct}%`;
+
+      document.getElementById("pitchAccelBar").style.width = `${accelPct}%`;
+      document.getElementById("pitchAccelPct").textContent = `${accelPct}%`;
     }
 
     function updateGyroLevel(absVal) {
@@ -1118,7 +1181,8 @@
       const rawLeanVal = d.roll ?? d.lean ?? 0;
       const lean = normalizeLeanAngle(rawLeanVal);
       const absLean = Math.min(TELEMETRY_CONFIG.leanMaxDeg, Math.abs(lean));
-      const pitch = normalizePitchAngle(d.pitch ?? 0);
+      const rawPitchVal = d.pitch ?? d.pitch_deg ?? 0;
+      const pitch = normalizePitchAngle(rawPitchVal);
       const speed = parseFloat(d.speed ?? d.speed_kmh ?? d.spd) || 0;
       const latG = parseFloat(d.latG ?? d.lat_g) || 0;
       const lonG = parseFloat(d.lonG ?? d.lon_g) || 0;
@@ -1182,7 +1246,7 @@
         document.getElementById("topSpeedVal").textContent = `${topSpeed.toFixed(1)} km/h`;
       }
 
-      document.getElementById("pitchVal").textContent = `${pitch.toFixed(1)}°`;
+      updatePitchGaugeAndBars(pitch);
 
       // Grid Metrics
       document.getElementById("latGVal").textContent = latG.toFixed(2);
