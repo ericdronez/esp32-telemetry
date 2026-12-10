@@ -435,36 +435,22 @@
         </div>
       </div>
 
-      <!-- MQTT SECTION -->
+      <!-- MQTT SECTION (BROKER HOST, TLS PORT & WSS PORT DITANAM AUTO) -->
       <div>
-        <strong style="font-size:12px; color:var(--accent-cyan); display:block; margin-bottom:8px;">2. EMQX CLOUD MQTT BROKER</strong>
-        <div class="form-group">
-          <label>Broker Host (Contoh: xxxxx.ala.asia-southeast1.emqxsl.com)</label>
-          <input type="text" id="cfgMqttBroker" class="form-control" placeholder="broker.emqx.io" />
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <div class="form-group">
-            <label>ESP32 TLS Port</label>
-            <input type="number" id="cfgMqttPort" class="form-control" value="8883" />
-          </div>
-          <div class="form-group">
-            <label>Web App WSS Port</label>
-            <input type="number" id="cfgMqttWssPort" class="form-control" value="8084" />
-          </div>
-        </div>
+        <strong style="font-size:12px; color:var(--accent-cyan); display:block; margin-bottom:8px;">2. EMQX CLOUD MQTT (AUTO BROKER)</strong>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div class="form-group">
             <label>MQTT Username</label>
-            <input type="text" id="cfgMqttUser" class="form-control" />
+            <input type="text" id="cfgMqttUser" class="form-control" placeholder="Masukkan Username" />
           </div>
           <div class="form-group">
             <label>MQTT Password</label>
-            <input type="password" id="cfgMqttPass" class="form-control" />
+            <input type="password" id="cfgMqttPass" class="form-control" placeholder="Masukkan Password" />
           </div>
         </div>
         <div class="form-group">
           <label>MQTT Topic</label>
-          <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" />
+          <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" placeholder="Contoh: telemetry_ride" />
         </div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="saveMqttToEsp()">📡 HANTAR KE ESP32</button>
@@ -513,6 +499,12 @@
   <div id="toast"></div>
 
   <script>
+    // ================= TETAPAN EMQX BROKER YANG DITANAM AUTO =================
+    const AUTO_MQTT_HOST = "h38fd106.ala.asia-southeast1.emqxsl.com";
+    const AUTO_MQTT_TLS_PORT = 8883;
+    const AUTO_MQTT_WSS_PORT = 8084;
+    const AUTO_MQTT_WSS_URL = `wss://${AUTO_MQTT_HOST}:${AUTO_MQTT_WSS_PORT}/mqtt`;
+
     // ================= PWA DYNAMIC MANIFEST (PNG ICONS), SERVICE WORKER & ANDROID INSTALL =================
     let deferredInstallPrompt = null;
 
@@ -1037,13 +1029,9 @@
         if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
           bleDevice.gatt.disconnect();
         }
-        if (data.broker) {
-          document.getElementById("cfgMqttBroker").value = data.broker;
-          document.getElementById("cfgMqttUser").value = data.user || "";
-          document.getElementById("cfgMqttTopic").value = data.topic || "telemetry_ride";
-          openSettingsModal();
-          connectWebMqtt();
-        }
+        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
+        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
+        connectWebMqtt();
       } else if (data.type === "WIFI_FAILED") {
         updateWifiConnectionUi(false);
         showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55");
@@ -1059,7 +1047,6 @@
         } else {
           updateWifiConnectionUi(false);
         }
-        if (data.broker) document.getElementById("cfgMqttBroker").value = data.broker;
         if (data.user) document.getElementById("cfgMqttUser").value = data.user;
         if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
       } else if (data.type === "STATUS") {
@@ -1185,48 +1172,43 @@
     }
 
     async function saveMqttToEsp() {
-      const broker = document.getElementById("cfgMqttBroker").value.trim();
-      const port = parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883;
-      const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
+      const broker = AUTO_MQTT_HOST;
+      const port = AUTO_MQTT_TLS_PORT;
+      const wssPort = AUTO_MQTT_WSS_PORT;
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
 
-      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ broker, port, wssPort, user, pass, topic }));
+      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ user, pass, topic }));
+      localStorage.setItem("emqx_user", user);
+      localStorage.setItem("emqx_topic", topic);
+
       const ok = await sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
       if (ok) {
-        showToast("Tetapan MQTT dihantar ke ESP32!", "#00f0ff");
+        showToast("Tetapan MQTT (Auto Broker) dihantar ke ESP32!", "#00f0ff");
       }
     }
 
     function connectWebMqtt() {
-      const broker = document.getElementById("cfgMqttBroker").value.trim();
-      const wssPort = parseInt(document.getElementById("cfgMqttWssPort").value, 10) || 8084;
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
 
-      if (!broker) {
-        showToast("Sila masukkan alamat EMQX Broker!", "#ff2a55");
-        return;
-      }
-
-      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({
-        broker,
-        port: parseInt(document.getElementById("cfgMqttPort").value, 10) || 8883,
-        wssPort,
-        user,
-        pass,
-        topic
-      }));
+      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ user, pass, topic }));
+      localStorage.setItem("emqx_user", user);
+      localStorage.setItem("emqx_topic", topic);
 
       if (mqttClient) {
         try { mqttClient.end(true); } catch (e) {}
       }
 
-      const url = /^wss?:\/\//i.test(broker) ? broker : `wss://${broker}:${wssPort}/mqtt`;
       const clientId = "WebCockpit_" + Math.random().toString(16).slice(2, 8);
-      mqttClient = mqtt.connect(url, { clientId, username: user, password: pass, reconnectPeriod: 4000 });
+      mqttClient = mqtt.connect(AUTO_MQTT_WSS_URL, {
+        clientId,
+        username: user || undefined,
+        password: pass || undefined,
+        reconnectPeriod: 4000
+      });
 
       mqttClient.on("connect", () => {
         const pill = document.getElementById("mqttPill");
@@ -1255,9 +1237,6 @@
       if (!raw) return;
       try {
         const cfg = JSON.parse(raw);
-        if (cfg.broker) document.getElementById("cfgMqttBroker").value = cfg.broker;
-        if (cfg.port) document.getElementById("cfgMqttPort").value = cfg.port;
-        if (cfg.wssPort) document.getElementById("cfgMqttWssPort").value = cfg.wssPort;
         if (cfg.user) document.getElementById("cfgMqttUser").value = cfg.user;
         if (cfg.pass) document.getElementById("cfgMqttPass").value = cfg.pass;
         if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
