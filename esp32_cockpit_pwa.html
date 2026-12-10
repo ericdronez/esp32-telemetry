@@ -2,399 +2,271 @@
 <html lang="ms">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0e14" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>ESP32-C3 MotoGP Telemetry Cockpit</title>
-
-  <script src="https://unpkg.com"></script>
-  <link rel="stylesheet" href="https://unpkg.com" />
-  <script src="https://unpkg.com"></script>
-
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telemetry Dashboard - MPU6050 & GPS</title>
   <style>
     :root {
-      --bg: #0b0e14;
-      --panel: #131924;
-      --panel-2: #192130;
-      --border: #263147;
-      --cyan: #00e5ff;
-      --green: #00e676;
-      --red: #ff3d57;
-      --amber: #ffab00;
-      --text: #f1f5f9;
-      --muted: #8b9bb4;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
     }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      min-height: 100dvh;
-      background: var(--bg);
-      color: var(--text);
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: calc(74px + env(safe-area-inset-bottom));
-      padding-left: env(safe-area-inset-left);
-      padding-right: env(safe-area-inset-right);
-      overflow-x: hidden;
-    }
-
-    /* TOP HEADER */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 300;
-      background: rgba(11, 14, 20, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .title-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .app-title {
-      font-size: 14px;
-      font-weight: 800;
-      color: var(--cyan);
-      letter-spacing: 0.4px;
-    }
-    .status-line {
-      font-size: 11px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--muted);
-      display: inline-block;
-    }
-    .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
-    .dot.warn { background: var(--amber); }
-
-    .top-actions {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-
-    .btn {
-      border: none;
-      border-radius: 8px;
-      padding: 8px 11px;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      transition: transform 0.1s, opacity 0.2s;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn-cyan { background: var(--cyan); color: #000; }
-    .btn-green { background: var(--green); color: #000; }
-    .btn-amber { background: var(--amber); color: #000; }
-    .btn-red { background: var(--red); color: #fff; }
-    .btn-dark { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-full { width: 100%; padding: 11px; font-size: 13px; }
-
-    #btnInstallApp {
-      display: none;
-      animation: pulseGreen 2s infinite;
-    }
-    @keyframes pulseGreen {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0.5); }
-      50% { box-shadow: 0 0 0 6px rgba(0, 230, 118, 0); }
-    }
-
-    /* CONTAINER & TABS */
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 12px;
-    }
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
-
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .card-hdr {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      gap: 8px;
-    }
-    .card-title {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--muted);
-    }
-
-    /* DUAL CIRCULAR GAUGES (COCKPIT) */
-    .gauges-row {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .gauge-box {
-      background: #0e131c;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 6px 12px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      position: relative;
-    }
-    .gauge-title {
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .gauge-svg {
-      width: 100%;
-      max-width: 195px;
-      height: auto;
-      overflow: visible;
-    }
-    .gauge-sub {
-      margin-top: 4px;
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--text);
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 20px;
-      text-align: center;
-    }
-
-    /* METRIC GRIDS */
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    @media (min-width: 640px) {
-      .grid-4 { grid-template-columns: repeat(4, 1fr); }
-    }
-
-    .metric {
-      background: #0e131c;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 6px;
-      text-align: center;
-    }
-    .m-val {
-      font-size: 17px;
-      font-weight: 800;
-      color: #fff;
-      font-variant-numeric: tabular-nums;
-    }
-    .m-lbl {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-top: 3px;
-      text-transform: uppercase;
-    }
-
-    /* WAVEFORM CANVAS */
-    #waveCanvas {
-      width: 100%;
-      height: 130px;
-      background: #090c12;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      display: block;
-    }
-    .legend {
-      display: flex;
-      gap: 14px;
-      font-size: 11px;
-      font-weight: 700;
-      margin-top: 6px;
-      flex-wrap: wrap;
-    }
-
-    /* CONTROL STRIP */
-    .ctrl-row {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .ctrl-row .btn { flex: 1; min-width: 105px; }
-
-    /* INPUTS & WIFI LIST */
-    label {
-      display: block;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    input {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #090c12;
-      color: var(--text);
-      font-size: 14px;
-      margin-bottom: 10px;
-    }
-    input:focus { outline: none; border-color: var(--cyan); }
-
-    .wifi-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 12px;
-      background: #0e131c;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin-bottom: 8px;
-      cursor: pointer;
-    }
-    .wifi-row.selected, .wifi-row:hover {
-      border-color: var(--cyan);
-      background: rgba(0, 229, 255, 0.08);
-    }
-
-    /* MAP & LAP TIMER */
-    #map {
-      height: 260px;
-      width: 100%;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      z-index: 1;
-    }
-    .lap-list {
-      max-height: 140px;
-      overflow-y: auto;
-      margin-top: 8px;
-      font-size: 12px;
-    }
-    .lap-item {
-      display: flex;
-      justify-content: space-between;
-      padding: 6px 10px;
-      background: #0e131c;
-      border-radius: 6px;
-      margin-bottom: 4px;
-      border: 1px solid var(--border);
-    }
-
-    /* BOTTOM NAV BAR */
-    nav.bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 300;
-      background: #0f141e;
-      border-top: 1px solid var(--border);
-      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
-    }
-    .nav-btn {
-      background: none;
-      border: none;
-      color: var(--muted);
-      font-size: 10px;
-      font-weight: 800;
-      padding: 6px 2px;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      cursor: pointer;
-    }
-    .nav-btn.active {
-      color: var(--cyan);
-      background: rgba(0, 229, 255, 0.1);
-    }
-
-    /* AUTO NOTI POPUP MODAL (EMQX) */
-    .modal-bg {
-      position: fixed;
-      inset: 0;
-      z-index: 999;
-      background: rgba(0, 0, 0, 0.82);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .modal-bg.show { display: flex; }
-    .modal-box {
-      background: var(--panel);
-      border: 1px solid var(--green);
-      border-radius: 14px;
-      padding: 18px;
-      width: 100%;
-      max-width: 420px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
-    }
-    .modal-box h3 { color: var(--green); font-size: 16px; margin-bottom: 6px; }
-    .modal-box p { color: var(--muted); font-size: 12px; margin-bottom: 12px; line-height: 1.4; }
-
-    /* SYSTEM TOAST */
-    #sysToast {
-      position: fixed;
-      top: calc(62px + env(safe-area-inset-top));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 1000;
-      background: #1a2333;
-      color: #fff;
-      border: 1px solid var(--cyan);
-      padding: 9px 16px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 700;
-      display: none;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.6);
-      max-width: 90vw;
-      text-align: center;
-    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 16px; background: var(--card); padding: 12px 16px; border-radius: 12px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; }
+    .btn-scan { background: var(--accent); color: #0f172a; }
+    .btn-disconnect { background: var(--danger); }
+    .btn-disconnect:disabled { opacity: 0.4; cursor: not-allowed; }
+    .status-badge { font-size: 0.85rem; padding: 6px 10px; border-radius: 6px; background: #334155; }
+    .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .gauge-card { background: var(--card); border-radius: 16px; padding: 20px; text-align: center; position: relative; }
+    .gauge-ring { width: 180px; height: 180px; border-radius: 50%; border: 10px solid #334155; border-top-color: var(--accent); margin: 0 auto 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+    .gauge-val { font-size: 2.2rem; font-weight: 700; }
+    .gauge-sub { font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+    .grid-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .data-box { background: var(--card); padding: 14px; border-radius: 12px; text-align: center; }
+    .data-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+    .data-value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
+    .chart-card { background: var(--card); padding: 16px; border-radius: 12px; }
+    canvas { width: 100%; height: 160px; display: block; }
   </style>
 </head>
 <body>
 
-<header>
-  <div class="title-wrap">
+  <div class="header">
+    <div>
+      <strong>TELEMETRY DASHBOARD</strong>
+      <div id="savedDeviceInfo" style="font-size: 0.8rem; color: var(--muted);">Peranti Tersimpan: Tiada</div>
+    </div>
+    <div class="controls">
+      <span id="bleStatus" class="status-badge">BLE: Terputus</span>
+      <span id="wifiStatus" class="status-badge">WiFi: Menunggu</span>
+      <button id="btnScan" class="btn-scan" onclick="scanAndConnectBLE()">Scan Bluetooth</button>
+      <button id="btnDisconnect" class="btn-disconnect" onclick="disconnectBLE()" disabled>Disconnect BLE</button>
+    </div>
+  </div>
+
+  <!-- DUA METER BULAT UTAMA -->
+  <div class="gauges">
+    <!-- Meter Kiri: Lean Angle & Max Lean -->
+    <div class="gauge-card">
+      <div class="gauge-ring" id="leanRing">
+        <div class="gauge-val" id="leanAngle">0.0°</div>
+        <div class="gauge-sub" id="leanDir">TEGAK</div>
+      </div>
+      <div><strong>LEAN ANGLE</strong></div>
+      <div class="gauge-sub">Max Lean: <span id="maxLean">0.0°</span></div>
+    </div>
+
+    <!-- Meter Kanan: Kelajuan GPS & Pitch Angle -->
+    <div class="gauge-card">
+      <div class="gauge-ring" id="speedRing">
+        <div class="gauge-val" id="speedKmh">0</div>
+        <div class="gauge-sub">KM/H</div>
+      </div>
+      <div><strong>KELAJUAN GPS</strong></div>
+      <div class="gauge-sub">Pitch Angle: <span id="pitchAngle">0.0°</span></div>
+    </div>
+  </div>
+
+  <!-- GRID DATA TENGAH -->
+  <div class="grid-data">
+    <div class="data-box">
+      <div class="data-label">Lateral G (latG)</div>
+      <div class="data-value" id="latG">0.00 G</div>
+    </div>
+    <div class="data-box">
+      <div class="data-label">Longitudinal G (lonG)</div>
+      <div class="data-value" id="lonG">0.00 G</div>
+    </div>
+    <div class="data-box">
+      <div class="data-label">Total G-Force</div>
+      <div class="data-value" id="totalG">0.00 G</div>
+    </div>
+    <div class="data-box">
+      <div class="data-label">Koordinat GPS</div>
+      <div class="data-value" id="gpsCoords" style="font-size: 0.95rem;">0.00000, 0.00000</div>
+    </div>
+    <div class="data-box">
+      <div class="data-label">Status Kad SD</div>
+      <div class="data-value" id="sdStatus">TIDAK DIKESAN</div>
+    </div>
+  </div>
+
+  <!-- GRAF BAWAH (G-FORCE) -->
+  <div class="chart-card">
+    <div style="margin-bottom: 8px; font-size: 0.9rem; color: var(--muted);">Graf Masa Nyata: Total G-Force</div>
+    <canvas id="gChart"></canvas>
+  </div>
+
+  <script>
+    // Konfigurasi UUID BLE (Sila sesuaikan dengan UUID ESP32 anda)
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let bleDevice = null;
+    let bleCharacteristic = null;
+    let maxLeanValue = 0;
+    let gHistory = new Array(50).fill(0);
+
+    // Muatkan ingatan peranti BLE semasa halaman dibuka (Tiada Auto-Scan)
+    window.addEventListener("DOMContentLoaded", () => {
+      updateSavedDeviceUI();
+      drawChart();
+    });
+
+    function updateSavedDeviceUI() {
+      const savedName = localStorage.getItem("ble_device_name");
+      const savedId = localStorage.getItem("ble_device_id");
+      const infoEl = document.getElementById("savedDeviceInfo");
+      if (savedName && savedId) {
+        infoEl.textContent = `Peranti Tersimpan: ${savedName} (${savedId})`;
+      } else {
+        infoEl.textContent = "Peranti Tersimpan: Tiada";
+      }
+    }
+
+    // 1. Fungsi Scan Manual (Menggantikan Auto-Scan)
+    async function scanAndConnectBLE() {
+      try {
+        document.getElementById("bleStatus").textContent = "BLE: Mengimbas...";
+        
+        // Buka tetingkap pilihan peranti Bluetooth
+        bleDevice = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener("gattserverdisconnected", onBLEDisconnected);
+
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        await bleCharacteristic.startNotifications();
+        bleCharacteristic.addEventListener("characteristicvaluechanged", handleSensorData);
+
+        // Simpan maklumat peranti sebagai ingatan dalam localStorage
+        localStorage.setItem("ble_device_name", bleDevice.name || "Peranti BLE");
+        localStorage.setItem("ble_device_id", bleDevice.id);
+        updateSavedDeviceUI();
+
+        document.getElementById("bleStatus").textContent = `BLE: Connected (${bleDevice.name || "OK"})`;
+        document.getElementById("bleStatus").style.background = "#166534";
+        document.getElementById("btnDisconnect").disabled = false;
+        document.getElementById("btnScan").disabled = true;
+
+      } catch (error) {
+        console.error("Ralat BLE:", error);
+        document.getElementById("bleStatus").textContent = "BLE: Gagal / Batal";
+      }
+    }
+
+    // 2. Fungsi Butang Disconnect Manual untuk tukar telefon lain
+    function disconnectBLE() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+      // Padam ingatan peranti jika pengguna mahu tukar ke telefon/peranti lain
+      localStorage.removeItem("ble_device_name");
+      localStorage.removeItem("ble_device_id");
+      updateSavedDeviceUI();
+      onBLEDisconnected();
+    }
+
+    function onBLEDisconnected() {
+      document.getElementById("bleStatus").textContent = "BLE: Terputus";
+      document.getElementById("bleStatus").style.background = "#334155";
+      document.getElementById("btnDisconnect").disabled = true;
+      document.getElementById("btnScan").disabled = false;
+    }
+
+    // 3. Terima & Proses Data Sensor (JSON dari ESP32)
+    function handleSensorData(event) {
+      const decoder = new TextDecoder("utf-8");
+      const rawText = decoder.decode(event.target.value);
+
+      try {
+        const data = JSON.parse(rawText);
+
+        // Kekalkan logik: Putuskan BLE secara automatik selepas WiFi berjaya Connected
+        if (data.wifi_connected === true) {
+          document.getElementById("wifiStatus").textContent = "WiFi: Connected";
+          document.getElementById("wifiStatus").style.background = "#166534";
+          if (bleDevice && bleDevice.gatt.connected) {
+            console.log("WiFi berjaya disambung. Memutuskan BLE secara automatik...");
+            bleDevice.gatt.disconnect();
+          }
+        }
+
+        // Meter Kiri: Lean Angle & Max Lean
+        const lean = parseFloat(data.lean || 0);
+        const absLean = Math.abs(lean);
+        if (absLean > maxLeanValue) maxLeanValue = absLean;
+
+        document.getElementById("leanAngle").textContent = `${absLean.toFixed(1)}°`;
+        document.getElementById("leanDir").textContent = lean < -1 ? "KIRI" : (lean > 1 ? "KANAN" : "TEGAK");
+        document.getElementById("maxLean").textContent = `${maxLeanValue.toFixed(1)}°`;
+
+        // Meter Kanan: Kelajuan GPS & Pitch Angle
+        const speed = parseFloat(data.speed_kmh || 0);
+        const pitch = parseFloat(data.pitch || 0);
+        document.getElementById("speedKmh").textContent = Math.round(speed);
+        document.getElementById("pitchAngle").textContent = `${pitch.toFixed(1)}°`;
+
+        // Grid Data Tengah: G-Force, GPS, Kad SD
+        const latG = parseFloat(data.latG || 0);
+        const lonG = parseFloat(data.lonG || 0);
+        const totalG = parseFloat(data.totalG || 0);
+
+        document.getElementById("latG").textContent = `${latG.toFixed(2)} G`;
+        document.getElementById("lonG").textContent = `${lonG.toFixed(2)} G`;
+        document.getElementById("totalG").textContent = `${totalG.toFixed(2)} G`;
+
+        if (data.lat !== undefined && data.lng !== undefined) {
+          document.getElementById("gpsCoords").textContent = `${Number(data.lat).toFixed(5)}, ${Number(data.lng).toFixed(5)}`;
+        }
+
+        const sdEl = document.getElementById("sdStatus");
+        sdEl.textContent = data.sd_ok ? "AKTIF (OK)" : "RALAT / TIADA";
+        sdEl.style.color = data.sd_ok ? "#22c55e" : "#ef4444";
+
+        // Kemaskini Graf Bawah
+        gHistory.push(totalG);
+        gHistory.shift();
+        drawChart();
+
+      } catch (e) {
+        console.warn("Format data tidak sah:", rawText);
+      }
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById("gChart");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width = canvas.offsetWidth;
+      const h = canvas.height = 160;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      const step = w / (gHistory.length - 1);
+      gHistory.forEach((val, idx) => {
+        const x = idx * step;
+        const clamped = Math.min(Math.max(val, 0), 3); // Skala maksimum 3G
+        const y = h - (clamped / 3) * (h - 20) - 10;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+  </script>
+</body>
+</html>
