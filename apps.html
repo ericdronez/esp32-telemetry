@@ -136,6 +136,17 @@
     .panel-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); }
     #waveCanvas { width: 100%; height: 220px; background: #090d14; border-radius: 8px; border: 1px solid var(--border); }
     #map { width: 100%; height: 220px; border-radius: 8px; border: 1px solid var(--border); z-index: 1; }
+    .carto-key-box {
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .carto-key-box label {
+      font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase;
+    }
+    .carto-key-input {
+      flex: 1; min-width: 180px; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-main); font-size: 12px;
+    }
 
     /* LAP TIMER */
     .lap-bar {
@@ -333,6 +344,11 @@
           <button class="btn" style="padding:3px 8px; font-size:10px;" onclick="clearTrack()">CLEAR TRACK</button>
         </div>
         <div id="map"></div>
+        <div class="carto-key-box">
+          <label for="cartoApiKeyInput">CARTO_API_KEY</label>
+          <input type="password" id="cartoApiKeyInput" class="carto-key-input" placeholder="Masukkan CARTO API Key" onkeydown="if(event.key==='Enter') applyCartoApiKey()" />
+          <button class="btn btn-cyan" style="padding:5px 10px; font-size:11px;" onclick="applyCartoApiKey()">SAVE KEY</button>
+        </div>
       </div>
     </section>
 
@@ -631,6 +647,7 @@
     const STORAGE_BLE_KEY = "motogp_saved_ble_device";
     const STORAGE_BLE_PERM_KEY = "motogp_ble_system_perm_granted";
     const STORAGE_MQTT_KEY = "motogp_mqtt_cfg";
+    const STORAGE_CARTO_KEY = "carto_api_key";
 
     let bleDevice = null;
     let bleServer = null;
@@ -1507,10 +1524,45 @@
     }
 
     // ================= LEAFLET GPS MAP =================
+    function getCartoTileUrl() {
+      const inputEl = document.getElementById("cartoApiKeyInput");
+      const key = (inputEl ? inputEl.value : (localStorage.getItem(STORAGE_CARTO_KEY) || "")).trim();
+      const baseUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+      return key ? `${baseUrl}?key=${encodeURIComponent(key)}` : baseUrl;
+    }
+
     const map = L.map("map").setView([3.1579, 101.7116], 15);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap"
+    let cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
+      attribution: "&copy; OpenStreetMap &copy; CARTO"
     }).addTo(map);
+
+    function applyCartoApiKey() {
+      const inputEl = document.getElementById("cartoApiKeyInput");
+      const key = inputEl ? inputEl.value.trim() : "";
+      localStorage.setItem(STORAGE_CARTO_KEY, key);
+
+      if (cartoTileLayer && map.hasLayer(cartoTileLayer)) {
+        map.removeLayer(cartoTileLayer);
+      }
+      cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
+        attribution: "&copy; OpenStreetMap &copy; CARTO"
+      }).addTo(map);
+      showToast(key ? "CARTO_API_KEY disimpan & dikemas kini." : "CARTO_API_KEY dikosongkan.", "#00f0ff");
+    }
+
+    (function loadSavedCartoApiKey() {
+      const savedKey = localStorage.getItem(STORAGE_CARTO_KEY);
+      const inputEl = document.getElementById("cartoApiKeyInput");
+      if (savedKey && inputEl) {
+        inputEl.value = savedKey;
+        if (cartoTileLayer && map.hasLayer(cartoTileLayer)) {
+          map.removeLayer(cartoTileLayer);
+        }
+        cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
+          attribution: "&copy; OpenStreetMap &copy; CARTO"
+        }).addTo(map);
+      }
+    })();
 
     const trackCoords = [];
     const trackPolyline = L.polyline([], { color: "#00f0ff", weight: 4 }).addTo(map);
@@ -1585,3 +1637,4 @@
   </script>
 </body>
 </html>
+```[cite: 4]
