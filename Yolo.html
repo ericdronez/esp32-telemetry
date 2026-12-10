@@ -42,7 +42,7 @@
         .chart-header { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 4px; }
         .chart-canvas { width: 100%; flex: 1; background: #0d1014; border-radius: 3px; }
 
-        /* New ESP32 JSON Telemetry Visual Panel */
+        /* ESP32 JSON Telemetry Visual Panel */
         .esp32-visual-box {
             background: var(--panel-bg);
             border: 1px solid var(--border-color);
@@ -50,7 +50,7 @@
             padding: 12px 16px;
             position: relative;
             display: grid;
-            grid-template-columns: 170px 1fr 220px;
+            grid-template-columns: 165px 1fr 235px;
             align-items: center;
             gap: 16px;
             min-height: 170px;
@@ -112,7 +112,7 @@
             display: flex;
             flex-direction: column;
             gap: 6px;
-            max-height: 150px;
+            max-height: 152px;
             overflow-y: auto;
         }
         .json-fields-title {
@@ -175,16 +175,18 @@
                 <div class="stat-row"><span>Status:</span><span class="stat-val" id="connState" style="color: var(--accent-yellow);">Waiting...</span></div>
                 <div class="stat-row"><span>Download (RX):</span><span class="stat-val" style="color: var(--accent-blue);" id="rxSpeed">0.00 KB/s</span></div>
                 <div class="stat-row"><span>Upload (TX):</span><span class="stat-val" style="color: var(--accent-green);" id="txSpeed">0.00 KB/s</span></div>
+                <div class="stat-row"><span>WiFi / MQTT:</span><span class="stat-val" id="linkFlags" style="color: var(--text-muted);">-- / --</span></div>
                 <div class="stat-row"><span>SD Card:</span><span class="stat-val" id="sdStatus" style="color: var(--text-muted);">--</span></div>
             </div>
 
             <div class="card">
                 <div class="card-header">SESSION DATA — REALTIME MAP</div>
-                <div class="stat-row"><span>Device:</span><span class="stat-val">XIAO ESP32-C3</span></div>
+                <div class="stat-row"><span>Device:</span><span class="stat-val">MotoGP_Telemetry_C3</span></div>
                 <div class="stat-row"><span>Current Lap:</span><span class="stat-val" id="lapNum">Lap 1</span></div>
                 <div class="stat-row"><span>Live Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
                 <div class="stat-row"><span>Peak Total G:</span><span class="stat-val" style="color:var(--accent-yellow)" id="peakGText">0.00G</span></div>
                 <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-blue)" id="sideTopSpeed">0.0 km/h</span></div>
+                <div class="stat-row"><span>Satellites:</span><span class="stat-val" style="color:var(--accent-green)" id="satsText">0</span></div>
                 <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
             </div>
 
@@ -202,10 +204,10 @@
 
         <div class="right-column">
             <div class="charts-grid">
-                <div class="chart-card"><div class="chart-header"><span>SPEED (km/h)</span><span id="lblChartSpeed" style="color:var(--accent-blue)">0.0</span></div><canvas id="chartSpeed" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>SPEED (speed_kmh)</span><span id="lblChartSpeed" style="color:var(--accent-blue)">0.0</span></div><canvas id="chartSpeed" class="chart-canvas"></canvas></div>
                 <div class="chart-card"><div class="chart-header"><span>LAT G (latG)</span><span id="lblChartLatG" style="color:var(--accent-green)">0.00G</span></div><canvas id="chartLatG" class="chart-canvas"></canvas></div>
                 <div class="chart-card"><div class="chart-header"><span>LON G (lonG)</span><span id="lblChartLonG" style="color:var(--accent-red)">0.00G</span></div><canvas id="chartLonG" class="chart-canvas"></canvas></div>
-                <div class="chart-card"><div class="chart-header"><span>TOTAL G (totalG)</span><span id="lblChartTotalG" style="color:var(--accent-yellow)">0.00G</span></div><canvas id="chartTotalG" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>TOTAL G (totalG / g)</span><span id="lblChartTotalG" style="color:var(--accent-yellow)">0.00G</span></div><canvas id="chartTotalG" class="chart-canvas"></canvas></div>
             </div>
 
             <div class="esp32-visual-box">
@@ -255,13 +257,15 @@
                 </div>
 
                 <div class="json-fields-box">
-                    <div class="json-fields-title">Live JSON Payload</div>
+                    <div class="json-fields-title">ESP32 JSON Fields</div>
                     <div class="json-kv-grid" id="liveJsonFields">
-                        <span class="json-key">speed_kmh</span><span class="json-val">0.0</span>
-                        <span class="json-key">totalG</span><span class="json-val">0.00</span>
-                        <span class="json-key">gps_valid</span><span class="json-val">false</span>
+                        <span class="json-key">type</span><span class="json-val">DATA</span>
+                        <span class="json-key">speed_kmh / spd</span><span class="json-val">0.0 / 0.0</span>
+                        <span class="json-key">latG / lonG</span><span class="json-val">0.00 / 0.00</span>
+                        <span class="json-key">totalG / g</span><span class="json-val">0.00 / 0.00</span>
                         <span class="json-key">lat / lng</span><span class="json-val">0.00000, 0.00000</span>
-                        <span class="json-key">sd / up_kbps</span><span class="json-val">-- / 0.0</span>
+                        <span class="json-key">sats</span><span class="json-val">0</span>
+                        <span class="json-key">sd / wifi / mqtt</span><span class="json-val">false / false / false</span>
                     </div>
                 </div>
             </div>
@@ -288,7 +292,7 @@
                         <div style="color: var(--accent-green);">↔ Peak Lat G: <span id="hudPeakLatG">0.00G</span></div>
                         <div style="color: var(--accent-blue);">↕ Peak Lon G: <span id="hudPeakLonG">0.00G</span></div>
                     </div>
-                    <div class="gps-status-badge" id="gpsStatusBadge">📡 GPS: Waiting Fix</div>
+                    <div class="gps-status-badge" id="gpsStatusBadge">📡 GPS: Waiting Fix (0 sats)</div>
                     <div class="cam-box">
                         <div class="colour-bars">
                             <span style="background:#ffffff"></span><span style="background:#ffcc00"></span>
@@ -309,7 +313,7 @@
 
         setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
         let mqttClient = null, gpsHistory = [], bytesReceivedSec = 0, peakTotalG = 0, peakLatG = 0, peakLonG = 0;
-        let lastGpsValid = false;
+        let lastGpsValid = false, lastSats = 0;
         let records = { topSpeed: { val: 0, idx: -1 }, peakLatG: { val: 0, idx: -1 }, peakLonG: { val: 0, idx: -1 } };
         let histSpeed = Array(50).fill(0), histLatG = Array(50).fill(0), histLonG = Array(50).fill(0), histTotalG = Array(50).fill(0);
         let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
@@ -424,9 +428,9 @@
         }
 
         function buildCurrentCsv() {
-            let csv = "Time,Latitude,Longitude,Speed_kmh,Lat_G,Lon_G,Total_G\n";
+            let csv = "Time,Latitude,Longitude,Speed_kmh,Lat_G,Lon_G,Total_G,Sats\n";
             gpsHistory.forEach((p, idx) => {
-                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${p.latG.toFixed(3)},${p.lonG.toFixed(3)},${p.totalG.toFixed(3)}\n`;
+                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${p.latG.toFixed(3)},${p.lonG.toFixed(3)},${p.totalG.toFixed(3)},${p.sats}\n`;
             });
             return csv;
         }
@@ -476,39 +480,48 @@
             document.getElementById('radarCoordsText').textContent = `latG: ${latG.toFixed(2)} | lonG: ${lonG.toFixed(2)}`;
         }
 
-        function renderJsonPayloadTable(data, speed, latG, lonG, totalG, isGpsValid, rawLat, rawLng) {
+        function renderJsonPayloadTable(data, speed, latG, lonG, totalG, sats, rawLat, rawLng, sdReadyFlag, wifiFlag, mqttFlag) {
             const container = document.getElementById('liveJsonFields');
             if (!container) return;
 
-            const knownKeys = new Set(['speed_kmh', 'speed', 'spd', 'latG', 'lonG', 'totalG', 'gforce', 'g', 'gps_valid', 'lat', 'lng', 'lon', 'sd', 'up_kbps']);
-            const extraEntries = Object.entries(data)
-                .filter(([k]) => !knownKeys.has(k))
-                .slice(0, 4)
-                .map(([k, v]) => `<span class="json-key">${k}</span><span class="json-val">${typeof v === 'number' ? v.toFixed(2) : String(v)}</span>`)
-                .join('');
-
+            const msgType = data.type ? String(data.type) : 'DATA';
             container.innerHTML = `
-                <span class="json-key">speed_kmh</span><span class="json-val">${speed.toFixed(1)}</span>
+                <span class="json-key">type</span><span class="json-val">${msgType}</span>
+                <span class="json-key">speed_kmh / spd</span><span class="json-val">${speed.toFixed(1)}</span>
                 <span class="json-key">latG / lonG</span><span class="json-val">${latG.toFixed(2)} / ${lonG.toFixed(2)}</span>
-                <span class="json-key">totalG</span><span class="json-val">${totalG.toFixed(2)}</span>
-                <span class="json-key">gps_valid</span><span class="json-val">${isGpsValid ? 'true' : 'false'}</span>
-                <span class="json-key">lat / lng</span><span class="json-val">${isNaN(rawLat) ? '0.00000' : rawLat.toFixed(5)}, ${isNaN(rawLng) ? '0.00000' : rawLng.toFixed(5)}</span>
-                ${extraEntries}
+                <span class="json-key">totalG / g</span><span class="json-val">${totalG.toFixed(2)}</span>
+                <span class="json-key">lat / lng</span><span class="json-val">${isNaN(rawLat) ? '0.000000' : rawLat.toFixed(6)}, ${isNaN(rawLng) ? '0.000000' : rawLng.toFixed(6)}</span>
+                <span class="json-key">sats</span><span class="json-val">${sats}</span>
+                <span class="json-key">sd / wifi / mqtt</span><span class="json-val">${sdReadyFlag} / ${wifiFlag} / ${mqttFlag}</span>
             `;
         }
 
         function processTelemetry(data) {
             if (data.up_kbps !== undefined) document.getElementById('txSpeed').innerText = parseFloat(data.up_kbps).toFixed(2) + ' KB/s';
+
+            const sdFlag = Boolean(data.sd);
+            const wifiFlag = Boolean(data.wifi);
+            const mqttFlag = Boolean(data.mqtt);
+
             if (data.sd !== undefined) {
                 const sdEl = document.getElementById('sdStatus');
-                sdEl.innerText = data.sd ? 'READY' : 'NO CARD';
-                sdEl.style.color = data.sd ? '#34c759' : '#ff3b30';
+                sdEl.innerText = sdFlag ? 'READY' : 'NO CARD';
+                sdEl.style.color = sdFlag ? '#34c759' : '#ff3b30';
+            }
+            if (data.wifi !== undefined || data.mqtt !== undefined) {
+                const linkEl = document.getElementById('linkFlags');
+                linkEl.innerText = `${wifiFlag ? 'ON' : 'OFF'} / ${mqttFlag ? 'ON' : 'OFF'}`;
+                linkEl.style.color = (wifiFlag && mqttFlag) ? '#34c759' : '#ffcc00';
             }
 
-            const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+            const speed = parseFloat(data.speed_kmh ?? data.spd ?? 0) || 0;
             const latG = parseFloat(data.latG ?? 0) || 0;
             const lonG = parseFloat(data.lonG ?? 0) || 0;
-            const totalG = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
+            const totalG = parseFloat(data.totalG ?? data.g ?? Math.hypot(latG, lonG)) || 0;
+            const sats = parseInt(data.sats ?? 0, 10) || 0;
+            lastSats = sats;
+
+            document.getElementById('satsText').innerText = sats;
 
             updateGRadar(latG, lonG, totalG);
             updateBipolarBar('barLatGNeg', 'barLatGPos', latG, 2.0);
@@ -544,20 +557,20 @@
             drawSparkline('chartTotalG', histTotalG, '#ffcc00', 0, 3.0);
 
             const rawLat = parseFloat(data.lat);
-            const rawLng = parseFloat(data.lng ?? data.lon);
+            const rawLng = parseFloat(data.lng);
             const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
             const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
             lastGpsValid = isGpsValid;
 
-            renderJsonPayloadTable(data, speed, latG, lonG, totalG, isGpsValid, rawLat, rawLng);
+            renderJsonPayloadTable(data, speed, latG, lonG, totalG, sats, rawLat, rawLng, sdFlag, wifiFlag, mqttFlag);
 
             const badge = document.getElementById('gpsStatusBadge');
             if (isGpsValid) {
-                badge.innerText = `🟢 GPS FIX (${rawLat.toFixed(5)}, ${rawLng.toFixed(5)})`;
+                badge.innerText = `🟢 GPS FIX (${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}) | ${sats} sats`;
                 badge.style.color = '#34c759';
 
                 const idx = gpsHistory.length;
-                gpsHistory.push({ lat: rawLat, lng: rawLng, speed, latG, lonG, totalG });
+                gpsHistory.push({ lat: rawLat, lng: rawLng, speed, latG, lonG, totalG, sats });
                 document.getElementById('pointCount').innerText = gpsHistory.length;
 
                 if (speed > records.topSpeed.val) {
@@ -572,7 +585,7 @@
                     records.peakLonG = { val: Math.abs(lonG), lat: rawLat, lng: rawLng, idx };
                 }
             } else {
-                badge.innerText = '🟡 GPS: No Satellite Fix (gps_valid: false)';
+                badge.innerText = `🟡 GPS: No Satellite Fix (${sats} sats)`;
                 badge.style.color = '#ffcc00';
             }
 
@@ -621,7 +634,7 @@
                 ctx.font = 'bold 13px Segoe UI, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.fillText(
-                    lastGpsValid ? 'Mengumpul titik GPS pertama...' : 'Menunggu Isyarat GPS Satelit (gps_valid: false / lat: 0, lng: 0)',
+                    lastGpsValid ? 'Mengumpul titik GPS pertama...' : `Menunggu Isyarat GPS Satelit (${lastSats} sats / lat: 0, lng: 0)`,
                     c.width / 2,
                     c.height / 2
                 );
@@ -707,14 +720,21 @@
                 simAngle += 0.12;
                 const latG = Math.sin(simAngle * 1.5) * 1.4;
                 const lonG = Math.cos(simAngle * 2) * 1.2;
+                const totalG = Math.hypot(latG, lonG);
+                const spd = Math.abs(Math.sin(simAngle) * 145) + 35;
                 const data = {
+                    type: "DATA",
                     up_kbps: (14.2 + Math.random() * 2).toFixed(1),
                     sd: true,
-                    gps_valid: true,
-                    speed_kmh: Math.abs(Math.sin(simAngle) * 145) + 35,
+                    wifi: true,
+                    mqtt: true,
+                    sats: 9,
+                    speed_kmh: spd,
+                    spd: spd,
                     latG: latG,
                     lonG: lonG,
-                    totalG: Math.hypot(latG, lonG),
+                    totalG: totalG,
+                    g: totalG,
                     lat: 3.157900 + Math.sin(simAngle) * 0.0025,
                     lng: 101.711600 + Math.cos(simAngle) * 0.0035
                 };
