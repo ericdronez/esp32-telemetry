@@ -270,3 +270,507 @@
                 <div class="tracker-toolbar">
                     <div style="font-weight: 700; font-size: 13px;">Passive GPS Tracker / GPS Data Logger</div>
                     <div class="toolbar-controls">
+                        <div class="toggle-group" id="mapStyleGroup" style="display:none;">
+                            <button class="toggle-btn active" id="btnStreet" onclick="setMapLayer('street')">Street</button>
+                            <button class="toggle-btn" id="btnSat" onclick="setMapLayer('satellite')">Satellite</button>
+                        </div>
+                        <div class="toggle-group">
+                            <button class="toggle-btn active" id="btnPassive" onclick="setTrackerMode('passive')">Passive</button>
+                            <button class="toggle-btn" id="btnMap" onclick="setTrackerMode('map')">Map</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="canvas-container">
+                    <canvas id="passiveCanvas"></canvas>
+                    <div id="mapView"></div>
+                    <div class="records-hud">
+                        <div style="color: var(--accent-yellow);">⚡ Max Top Speed: <span id="hudTopSpeed">0.0 km/h</span></div>
+                        <div style="color: var(--accent-green);">↔ Peak Lat G: <span id="hudPeakLatG">0.00G</span></div>
+                        <div style="color: var(--accent-blue);">↕ Peak Lon G: <span id="hudPeakLonG">0.00G</span></div>
+                    </div>
+                    <div class="gps-status-badge" id="gpsStatusBadge">📡 GPS: Waiting Fix</div>
+                    <div class="cam-box">
+                        <div class="colour-bars">
+                            <span style="background:#ffffff"></span><span style="background:#ffcc00"></span>
+                            <span style="background:#00d2ff"></span><span style="background:#34c759"></span>
+                            <span style="background:#ff2d55"></span><span style="background:#ff3b30"></span>
+                            <span style="background:#007aff"></span>
+                        </div>
+                        <div class="cam-footer">CAM FEED PLACEHOLDER (COLOUR BAR)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= BROKER EMQX WSS DITANAM AUTO =================
+        const AUTO_EMQX_WSS_HOST = "wss://h38fd106.ala.asia-southeast1.emqxsl.com:8084/mqtt";
+
+        setInterval(() => { document.getElementById('netClock').innerText = new Date().toLocaleString('en-GB'); }, 1000);
+        let mqttClient = null, gpsHistory = [], bytesReceivedSec = 0, peakTotalG = 0, peakLatG = 0, peakLonG = 0;
+        let lastGpsValid = false;
+        let records = { topSpeed: { val: 0, idx: -1 }, peakLatG: { val: 0, idx: -1 }, peakLonG: { val: 0, idx: -1 } };
+        let histSpeed = Array(50).fill(0), histLatG = Array(50).fill(0), histLonG = Array(50).fill(0), histTotalG = Array(50).fill(0);
+        let activeMode = 'passive', leafletMap = null, mapTrackLine = null, mapRiderMarker = null, mapPins = {};
+        let streetLayer = null, satLayer = null;
+
+        setInterval(() => { document.getElementById('rxSpeed').innerText = (bytesReceivedSec / 1024).toFixed(2) + ' KB/s'; bytesReceivedSec = 0; }, 1000);
+
+        function initMap() {
+            if (leafletMap) return;
+            if (typeof L === 'undefined') {
+                alert("Pustaka peta (Leaflet) gagal dimuatkan. Sila pastikan sambungan internet aktif.");
+                return;
+            }
+            leafletMap = L.map('mapView').setView([3.157900, 101.711600], 16);
+            streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+            satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; Esri',
+                maxZoom: 19
+            });
+            streetLayer.addTo(leafletMap);
+            mapTrackLine = L.polyline([], { color: '#00d2ff', weight: 4 }).addTo(leafletMap);
+        }
+
+        function setMapLayer(type) {
+            if (!leafletMap) initMap();
+            if (!leafletMap) return;
+            document.getElementById('btnStreet').classList.toggle('active', type === 'street');
+            document.getElementById('btnSat').classList.toggle('active', type === 'satellite');
+            if (type === 'street') {
+                if (leafletMap.hasLayer(satLayer)) leafletMap.removeLayer(satLayer);
+                if (!leafletMap.hasLayer(streetLayer)) streetLayer.addTo(leafletMap);
+            } else {
+                if (leafletMap.hasLayer(streetLayer)) leafletMap.removeLayer(streetLayer);
+                if (!leafletMap.hasLayer(satLayer)) satLayer.addTo(leafletMap);
+            }
+        }
+
+        function setTrackerMode(mode) {
+            activeMode = mode;
+            document.getElementById('btnPassive').classList.toggle('active', mode === 'passive');
+            document.getElementById('btnMap').classList.toggle('active', mode === 'map');
+            document.getElementById('passiveCanvas').style.display = mode === 'passive' ? 'block' : 'none';
+            document.getElementById('mapView').style.display = mode === 'map' ? 'block' : 'none';
+            document.getElementById('mapStyleGroup').style.display = mode === 'map' ? 'flex' : 'none';
+            if (mode === 'passive') {
+                renderPassiveCanvas();
+            } else {
+                initMap();
+                if (leafletMap) {
+                    setTimeout(() => {
+                        leafletMap.invalidateSize(true);
+                        renderMap();
+                    }, 120);
+                }
+            }
+        }
+
+        function saveAndConnect() {
+            const host = AUTO_EMQX_WSS_HOST;
+            const username = document.getElementById('emqxUser').value.trim();
+            const password = document.getElementById('emqxPass').value.trim();
+            const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
+
+            localStorage.setItem('emqx_user', username);
+            localStorage.setItem('emqx_pass', password);
+            localStorage.setItem('emqx_topic', topic);
+
+            if (typeof mqtt === 'undefined') {
+                document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
+                document.getElementById('connState').innerText = 'Offline Mode';
+                return;
+            }
+
+            if (mqttClient) {
+                try { mqttClient.end(true); } catch (e) {}
+            }
+            document.getElementById('mqttStatus').innerText = '🟡 Connecting...';
+            document.getElementById('mqttStatus').style.color = '#ffcc00';
+
+            try {
+                mqttClient = mqtt.connect(host, {
+                    username: username || undefined,
+                    password: password || undefined,
+                    clientId: 'dash_test_' + Math.random().toString(16).substr(2, 6),
+                    reconnectPeriod: 5000
+                });
+                mqttClient.on('connect', () => {
+                    document.getElementById('mqttStatus').innerText = '🟢 Connected (' + topic + ')';
+                    document.getElementById('mqttStatus').style.color = '#34c759';
+                    document.getElementById('connState').innerText = 'Connected';
+                    document.getElementById('connState').style.color = '#34c759';
+                    mqttClient.subscribe(topic);
+                });
+                mqttClient.on('error', () => {
+                    document.getElementById('mqttStatus').innerText = '🔴 Connection Error';
+                    document.getElementById('mqttStatus').style.color = '#ff3b30';
+                    document.getElementById('connState').innerText = 'Error';
+                    document.getElementById('connState').style.color = '#ff3b30';
+                });
+                mqttClient.on('message', (t, msg) => {
+                    bytesReceivedSec += msg.length;
+                    const str = msg.toString();
+                    try { processTelemetry(JSON.parse(str)); } catch (e) {}
+                });
+            } catch (err) {
+                console.warn("MQTT init skipped:", err);
+            }
+        }
+
+        function buildCurrentCsv() {
+            let csv = "Time,Latitude,Longitude,Speed_kmh,Lat_G,Lon_G,Total_G\n";
+            gpsHistory.forEach((p, idx) => {
+                csv += `${(idx * 0.1).toFixed(1)},${p.lat},${p.lng},${p.speed.toFixed(2)},${p.latG.toFixed(3)},${p.lonG.toFixed(3)},${p.totalG.toFixed(3)}\n`;
+            });
+            return csv;
+        }
+
+        function syncSessionToOffline() {
+            if (gpsHistory.length > 0) {
+                localStorage.setItem('esp32_last_sd_csv', buildCurrentCsv());
+            }
+        }
+
+        function updateBipolarBar(negId, posId, val, maxScale) {
+            const clamped = Math.max(-maxScale, Math.min(maxScale, val));
+            const pct = (Math.abs(clamped) / maxScale) * 50;
+            const negEl = document.getElementById(negId);
+            const posEl = document.getElementById(posId);
+            if (!negEl || !posEl) return;
+            if (clamped < 0) {
+                negEl.style.width = pct.toFixed(1) + '%';
+                posEl.style.width = '0%';
+            } else if (clamped > 0) {
+                negEl.style.width = '0%';
+                posEl.style.width = pct.toFixed(1) + '%';
+            } else {
+                negEl.style.width = '0%';
+                posEl.style.width = '0%';
+            }
+        }
+
+        function updateGRadar(latG, lonG, totalG) {
+            const cx = 70, cy = 70, maxR = 56, maxG = 2.0;
+            const xNorm = Math.max(-1, Math.min(1, latG / maxG));
+            const yNorm = Math.max(-1, Math.min(1, -lonG / maxG));
+            const dotX = cx + xNorm * maxR;
+            const dotY = cy + yNorm * maxR;
+
+            const lineEl = document.getElementById('gVectorLine');
+            const dotEl = document.getElementById('gVectorDot');
+            if (lineEl) {
+                lineEl.setAttribute('x2', dotX.toFixed(1));
+                lineEl.setAttribute('y2', dotY.toFixed(1));
+            }
+            if (dotEl) {
+                dotEl.setAttribute('cx', dotX.toFixed(1));
+                dotEl.setAttribute('cy', dotY.toFixed(1));
+            }
+            document.getElementById('radarTotalGText').textContent = totalG.toFixed(2) + 'G';
+            document.getElementById('radarCoordsText').textContent = `latG: ${latG.toFixed(2)} | lonG: ${lonG.toFixed(2)}`;
+        }
+
+        function renderJsonPayloadTable(data, speed, latG, lonG, totalG, isGpsValid, rawLat, rawLng) {
+            const container = document.getElementById('liveJsonFields');
+            if (!container) return;
+
+            const knownKeys = new Set(['speed_kmh', 'speed', 'spd', 'latG', 'lonG', 'totalG', 'gforce', 'g', 'gps_valid', 'lat', 'lng', 'lon', 'sd', 'up_kbps']);
+            const extraEntries = Object.entries(data)
+                .filter(([k]) => !knownKeys.has(k))
+                .slice(0, 4)
+                .map(([k, v]) => `<span class="json-key">${k}</span><span class="json-val">${typeof v === 'number' ? v.toFixed(2) : String(v)}</span>`)
+                .join('');
+
+            container.innerHTML = `
+                <span class="json-key">speed_kmh</span><span class="json-val">${speed.toFixed(1)}</span>
+                <span class="json-key">latG / lonG</span><span class="json-val">${latG.toFixed(2)} / ${lonG.toFixed(2)}</span>
+                <span class="json-key">totalG</span><span class="json-val">${totalG.toFixed(2)}</span>
+                <span class="json-key">gps_valid</span><span class="json-val">${isGpsValid ? 'true' : 'false'}</span>
+                <span class="json-key">lat / lng</span><span class="json-val">${isNaN(rawLat) ? '0.00000' : rawLat.toFixed(5)}, ${isNaN(rawLng) ? '0.00000' : rawLng.toFixed(5)}</span>
+                ${extraEntries}
+            `;
+        }
+
+        function processTelemetry(data) {
+            if (data.up_kbps !== undefined) document.getElementById('txSpeed').innerText = parseFloat(data.up_kbps).toFixed(2) + ' KB/s';
+            if (data.sd !== undefined) {
+                const sdEl = document.getElementById('sdStatus');
+                sdEl.innerText = data.sd ? 'READY' : 'NO CARD';
+                sdEl.style.color = data.sd ? '#34c759' : '#ff3b30';
+            }
+
+            const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+            const latG = parseFloat(data.latG ?? 0) || 0;
+            const lonG = parseFloat(data.lonG ?? 0) || 0;
+            const totalG = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
+
+            updateGRadar(latG, lonG, totalG);
+            updateBipolarBar('barLatGNeg', 'barLatGPos', latG, 2.0);
+            updateBipolarBar('barLonGNeg', 'barLonGPos', lonG, 2.0);
+
+            document.getElementById('valLatG').innerText = latG.toFixed(2) + 'G';
+            document.getElementById('valLonG').innerText = lonG.toFixed(2) + 'G';
+            document.getElementById('lblChartSpeed').innerText = speed.toFixed(1);
+            document.getElementById('lblChartLatG').innerText = latG.toFixed(2) + 'G';
+            document.getElementById('lblChartLonG').innerText = lonG.toFixed(2) + 'G';
+            document.getElementById('lblChartTotalG').innerText = totalG.toFixed(2) + 'G';
+
+            if (totalG > peakTotalG) {
+                peakTotalG = totalG;
+                document.getElementById('peakGText').innerText = peakTotalG.toFixed(2) + 'G';
+            }
+            if (Math.abs(latG) > peakLatG) {
+                peakLatG = Math.abs(latG);
+                document.getElementById('hudPeakLatG').innerText = peakLatG.toFixed(2) + 'G';
+            }
+            if (Math.abs(lonG) > peakLonG) {
+                peakLonG = Math.abs(lonG);
+                document.getElementById('hudPeakLonG').innerText = peakLonG.toFixed(2) + 'G';
+            }
+
+            histSpeed.push(speed); histSpeed.shift();
+            histLatG.push(latG); histLatG.shift();
+            histLonG.push(lonG); histLonG.shift();
+            histTotalG.push(totalG); histTotalG.shift();
+            drawSparkline('chartSpeed', histSpeed, '#00d2ff', 0, 200);
+            drawSparkline('chartLatG', histLatG, '#34c759', -2.0, 2.0);
+            drawSparkline('chartLonG', histLonG, '#ff3b30', -2.0, 2.0);
+            drawSparkline('chartTotalG', histTotalG, '#ffcc00', 0, 3.0);
+
+            const rawLat = parseFloat(data.lat);
+            const rawLng = parseFloat(data.lng ?? data.lon);
+            const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
+            const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
+            lastGpsValid = isGpsValid;
+
+            renderJsonPayloadTable(data, speed, latG, lonG, totalG, isGpsValid, rawLat, rawLng);
+
+            const badge = document.getElementById('gpsStatusBadge');
+            if (isGpsValid) {
+                badge.innerText = `🟢 GPS FIX (${rawLat.toFixed(5)}, ${rawLng.toFixed(5)})`;
+                badge.style.color = '#34c759';
+
+                const idx = gpsHistory.length;
+                gpsHistory.push({ lat: rawLat, lng: rawLng, speed, latG, lonG, totalG });
+                document.getElementById('pointCount').innerText = gpsHistory.length;
+
+                if (speed > records.topSpeed.val) {
+                    records.topSpeed = { val: speed, lat: rawLat, lng: rawLng, idx };
+                    document.getElementById('hudTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                    document.getElementById('sideTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                }
+                if (Math.abs(latG) > records.peakLatG.val) {
+                    records.peakLatG = { val: Math.abs(latG), lat: rawLat, lng: rawLng, idx };
+                }
+                if (Math.abs(lonG) > records.peakLonG.val) {
+                    records.peakLonG = { val: Math.abs(lonG), lat: rawLat, lng: rawLng, idx };
+                }
+            } else {
+                badge.innerText = '🟡 GPS: No Satellite Fix (gps_valid: false)';
+                badge.style.color = '#ffcc00';
+            }
+
+            if (activeMode === 'passive') renderPassiveCanvas();
+            else renderMap();
+        }
+
+        function drawSparkline(id, arr, color, minV, maxV) {
+            const c = document.getElementById(id);
+            if (!c) return;
+            const ctx = c.getContext('2d');
+            c.width = c.clientWidth || 150;
+            c.height = c.clientHeight || 70;
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.strokeStyle = '#1f242c'; ctx.lineWidth = 1;
+            [0.25, 0.5, 0.75].forEach(r => { ctx.beginPath(); ctx.moveTo(0, c.height * r); ctx.lineTo(c.width, c.height * r); ctx.stroke(); });
+            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+            arr.forEach((v, i) => {
+                const x = (i / (arr.length - 1)) * c.width;
+                const y = c.height - ((v - minV) / (maxV - minV)) * c.height;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        function renderPassiveCanvas() {
+            const c = document.getElementById('passiveCanvas');
+            if (!c) return;
+            const ctx = c.getContext('2d');
+            c.width = c.parentElement.clientWidth || 600;
+            c.height = c.parentElement.clientHeight || 300;
+            ctx.clearRect(0, 0, c.width, c.height);
+
+            ctx.strokeStyle = '#191e26';
+            ctx.lineWidth = 1;
+            const step = 40;
+            for (let x = 0; x < c.width; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke();
+            }
+            for (let y = 0; y < c.height; y += step) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+            }
+
+            if (gpsHistory.length === 0) {
+                ctx.fillStyle = '#8b949e';
+                ctx.font = 'bold 13px Segoe UI, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(
+                    lastGpsValid ? 'Mengumpul titik GPS pertama...' : 'Menunggu Isyarat GPS Satelit (gps_valid: false / lat: 0, lng: 0)',
+                    c.width / 2,
+                    c.height / 2
+                );
+                ctx.font = '11px Segoe UI, sans-serif';
+                ctx.fillText('Bawa modul GPS ke kawasan terbuka atau tekan "Simulate Ride" untuk menguji laluan.', c.width / 2, c.height / 2 + 20);
+                ctx.textAlign = 'start';
+                return;
+            }
+
+            if (gpsHistory.length === 1) {
+                const cx = c.width / 2, cy = c.height / 2;
+                ctx.fillStyle = '#00d2ff';
+                ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#e6edf3';
+                ctx.font = 'bold 12px Segoe UI, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`GPS Locked: ${gpsHistory[0].lat.toFixed(6)}, ${gpsHistory[0].lng.toFixed(6)}`, cx, cy - 15);
+                ctx.textAlign = 'start';
+                return;
+            }
+
+            let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+            gpsHistory.forEach(p => { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); });
+            const pad = 70, dLat = (maxLat - minLat) || 0.0001, dLng = (maxLng - minLng) || 0.0001;
+            const scale = Math.min((c.width - pad * 2) / dLng, (c.height - pad * 2) / dLat);
+            const offX = (c.width - dLng * scale) / 2, offY = (c.height - dLat * scale) / 2;
+            const toXY = (lat, lng) => ({ x: offX + (lng - minLng) * scale, y: c.height - (offY + (lat - minLat) * scale) });
+
+            ctx.beginPath(); ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+            gpsHistory.forEach((p, i) => { const pt = toXY(p.lat, p.lng); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+            ctx.stroke();
+
+            const lastPt = gpsHistory[gpsHistory.length - 1];
+            const curXY = toXY(lastPt.lat, lastPt.lng);
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(curXY.x, curXY.y, 6, 0, Math.PI * 2); ctx.fill();
+
+            const drawTag = (rec, txt, col, dx, dy) => {
+                if (rec.idx === -1) return;
+                const pt = toXY(rec.lat, rec.lng);
+                ctx.fillStyle = col; ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x + dx, pt.y + dy); ctx.stroke();
+                ctx.font = 'bold 11px Segoe UI'; ctx.fillText(txt, pt.x + dx + (dx > 0 ? 5 : -125), pt.y + dy + 4);
+            };
+            drawTag(records.topSpeed, `Top Speed: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 25, -18);
+            drawTag(records.peakLatG, `Peak Lat G: ${records.peakLatG.val.toFixed(2)}G`, '#34c759', -25, 22);
+            drawTag(records.peakLonG, `Peak Lon G: ${records.peakLonG.val.toFixed(2)}G`, '#00d2ff', 25, 22);
+        }
+
+        function renderMap() {
+            if (!leafletMap) initMap();
+            if (!leafletMap || gpsHistory.length === 0) return;
+            const coords = gpsHistory.map(p => [p.lat, p.lng]);
+            mapTrackLine.setLatLngs(coords);
+            const lastCoord = coords[coords.length - 1];
+            leafletMap.panTo(lastCoord, { animate: false });
+
+            if (mapRiderMarker) leafletMap.removeLayer(mapRiderMarker);
+            mapRiderMarker = L.circleMarker(lastCoord, { radius: 7, color: '#ffffff', fillColor: '#00d2ff', fillOpacity: 1 }).addTo(leafletMap);
+
+            const pin = (k, rec, txt, col, dir) => {
+                if (rec.idx === -1) return;
+                if (mapPins[k]) leafletMap.removeLayer(mapPins[k]);
+                mapPins[k] = L.circleMarker([rec.lat, rec.lng], { radius: 6, color: col, fillColor: col, fillOpacity: 1 }).addTo(leafletMap).bindTooltip(txt, { permanent: true, direction: dir, className: 'gps-callout-label' });
+            };
+            pin('speed', records.topSpeed, `⚡ Top: ${records.topSpeed.val.toFixed(1)} km/h`, '#ffcc00', 'right');
+            pin('latg', records.peakLatG, `↔ Lat G: ${records.peakLatG.val.toFixed(2)}G`, '#34c759', 'left');
+            pin('long', records.peakLonG, `↕ Lon G: ${records.peakLonG.val.toFixed(2)}G`, '#00d2ff', 'bottom');
+        }
+
+        let simInt = null, simAngle = 0;
+        function toggleSim() {
+            const btn = document.getElementById('btnSim');
+            if (simInt) {
+                clearInterval(simInt);
+                simInt = null;
+                btn.innerText = '▶ Simulate Ride';
+                btn.classList.remove('running');
+                return;
+            }
+            btn.innerText = '⏹ Stop Simulation';
+            btn.classList.add('running');
+            simInt = setInterval(() => {
+                simAngle += 0.12;
+                const latG = Math.sin(simAngle * 1.5) * 1.4;
+                const lonG = Math.cos(simAngle * 2) * 1.2;
+                const data = {
+                    up_kbps: (14.2 + Math.random() * 2).toFixed(1),
+                    sd: true,
+                    gps_valid: true,
+                    speed_kmh: Math.abs(Math.sin(simAngle) * 145) + 35,
+                    latG: latG,
+                    lonG: lonG,
+                    totalG: Math.hypot(latG, lonG),
+                    lat: 3.157900 + Math.sin(simAngle) * 0.0025,
+                    lng: 101.711600 + Math.cos(simAngle) * 0.0035
+                };
+                bytesReceivedSec += JSON.stringify(data).length;
+                processTelemetry(data);
+            }, 100);
+        }
+
+        let timerRunning = false, startTime = 0, elapsed = 0, timerInt = null, lapCount = 1;
+        function toggleTimer() {
+            if (!timerRunning) { timerRunning = true; startTime = Date.now() - elapsed; timerInt = setInterval(() => { elapsed = Date.now() - startTime; document.getElementById('timerText').innerText = formatTime(elapsed); }, 100); }
+            else { timerRunning = false; clearInterval(timerInt); }
+        }
+        function formatTime(ms) { const s = Math.floor(ms / 1000), m = Math.floor(s / 60), d = Math.floor((ms % 1000) / 100); return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${d}`; }
+        function recordLap() { document.getElementById('lapHistory').innerHTML += `<div>L${lapCount}: ${formatTime(elapsed)}</div>`; lapCount++; document.getElementById('lapNum').innerText = 'Lap ' + lapCount; }
+        function resetTimer() { timerRunning = false; clearInterval(timerInt); elapsed = 0; document.getElementById('timerText').innerText = '00:00.0'; }
+        function resetAllData() {
+            gpsHistory = [];
+            peakTotalG = 0; peakLatG = 0; peakLonG = 0;
+            records = { topSpeed: { val: 0, idx: -1 }, peakLatG: { val: 0, idx: -1 }, peakLonG: { val: 0, idx: -1 } };
+            document.getElementById('pointCount').innerText = '0';
+            document.getElementById('peakGText').innerText = '0.00G';
+            document.getElementById('sideTopSpeed').innerText = '0.0 km/h';
+            document.getElementById('hudTopSpeed').innerText = '0.0 km/h';
+            document.getElementById('hudPeakLatG').innerText = '0.00G';
+            document.getElementById('hudPeakLonG').innerText = '0.00G';
+            updateGRadar(0, 0, 0);
+            updateBipolarBar('barLatGNeg', 'barLatGPos', 0, 2.0);
+            updateBipolarBar('barLonGNeg', 'barLonGPos', 0, 2.0);
+            renderPassiveCanvas();
+            if (mapTrackLine) mapTrackLine.setLatLngs([]);
+            if (mapRiderMarker && leafletMap) { leafletMap.removeLayer(mapRiderMarker); mapRiderMarker = null; }
+            Object.values(mapPins).forEach(p => { if (p && leafletMap) leafletMap.removeLayer(p); });
+            mapPins = {};
+        }
+
+        window.onload = () => {
+            const savedUser = localStorage.getItem('emqx_user');
+            const savedPass = localStorage.getItem('emqx_pass');
+            const savedTopic = localStorage.getItem('emqx_topic');
+            if (savedUser) document.getElementById('emqxUser').value = savedUser;
+            if (savedPass) document.getElementById('emqxPass').value = savedPass;
+            if (savedTopic) document.getElementById('emqxTopic').value = savedTopic;
+
+            updateGRadar(0, 0, 0);
+            renderPassiveCanvas();
+            if (savedUser && savedPass) saveAndConnect();
+            else {
+                document.getElementById('mqttStatus').innerText = '🟡 Masukkan MQTT User & Pass';
+                document.getElementById('connState').innerText = 'Waiting Auth';
+            }
+        };
+        window.addEventListener('resize', () => {
+            if (activeMode === 'passive') renderPassiveCanvas();
+            else if (leafletMap) leafletMap.invalidateSize();
+        });
+    </script>
+</body>
+</html>
