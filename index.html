@@ -76,6 +76,9 @@
         .canvas-container { flex: 1; position: relative; width: 100%; height: 100%; min-height: 220px; }
         #passiveCanvas { width: 100%; height: 100%; display: block; background: #0e1115; }
         #mapView { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; display: none; background: #0e1115; z-index: 10; }
+        .carto-key-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 14px; background: #181d23; border-top: 1px solid var(--border-color); z-index: 20; }
+        .carto-key-bar label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+        .carto-key-bar input { background: #0b0e11; border: 1px solid var(--border-color); color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; width: 210px; }
         .records-hud { position: absolute; top: 12px; left: 12px; background: rgba(11, 14, 17, 0.88); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; z-index: 500; pointer-events: none; }
         .records-hud div { font-size: 11px; margin-bottom: 3px; font-weight: 600; }
         .gps-status-badge { position: absolute; top: 12px; right: 12px; background: rgba(11, 14, 17, 0.9); border: 1px solid var(--border-color); padding: 5px 10px; border-radius: 6px; z-index: 500; font-size: 11px; font-weight: 700; color: var(--accent-yellow); }
@@ -99,7 +102,6 @@
         <label>MQTT Username:</label><input type="text" id="emqxUser" placeholder="Username" style="width:120px;">
         <label>MQTT Password:</label><input type="password" id="emqxPass" placeholder="Password" style="width:120px;">
         <label>MQTT Topic:</label><input type="text" id="emqxTopic" value="telemetry_ride" style="width:125px;">
-        <label>CARTO API Key:</label><input type="password" id="cartoApiKey" placeholder="Optional CARTO Key" style="width:155px;" onchange="applyCartoApiKey()">
         <button class="btn-primary" onclick="saveAndConnect()">Save & Connect</button>
         <button class="btn-sim" id="btnSim" onclick="toggleSim()">▶ Simulate Ride</button>
         <label>Max Pitch:</label>
@@ -231,6 +233,11 @@
                         <div class="cam-footer">CAM FEED PLACEHOLDER (COLOUR BAR)</div>
                     </div>
                 </div>
+                <div class="carto-key-bar">
+                    <label for="cartoApiKey">CARTO_API_KEY:</label>
+                    <input type="password" id="cartoApiKey" placeholder="Masukkan CARTO API Key" onchange="applyCartoApiKey()">
+                    <button class="btn-primary" onclick="applyCartoApiKey()">Save Key</button>
+                </div>
             </div>
         </div>
     </div>
@@ -333,13 +340,10 @@
             const username = document.getElementById('emqxUser').value.trim();
             const password = document.getElementById('emqxPass').value.trim();
             const topic = document.getElementById('emqxTopic').value.trim() || 'telemetry_ride';
-            const cartoKey = document.getElementById('cartoApiKey')?.value.trim() || '';
 
             localStorage.setItem('emqx_user', username);
             localStorage.setItem('emqx_pass', password);
             localStorage.setItem('emqx_topic', topic);
-            localStorage.setItem('carto_api_key', cartoKey);
-            applyCartoApiKey();
 
             if (typeof mqtt === 'undefined') {
                 document.getElementById('mqttStatus').innerText = '🔴 MQTT Offline';
