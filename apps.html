@@ -166,6 +166,28 @@
       background: var(--bg-dark); color: var(--text-main); font-size: 13px;
     }
 
+    /* WIFI CONNECTED INDICATOR */
+    .wifi-connected-indicator {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(0, 230, 118, 0.12);
+      border: 1px solid var(--accent-green);
+      color: var(--accent-green);
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .wifi-connected-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+      flex-shrink: 0;
+    }
+
     /* DEVICE / WIFI LIST BOX */
     .scan-list {
       border: 1px solid var(--border); border-radius: 8px; background: var(--bg-dark);
@@ -392,15 +414,25 @@
           <strong style="font-size:12px; color:var(--accent-cyan);">1. SAMBUNGAN WI-FI ESP32</strong>
           <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
         </div>
-        <div class="form-group">
-          <label>Wi-Fi SSID</label>
-          <input type="text" id="cfgWifiSsid" class="form-control" placeholder="Nama Hotspot / Wi-Fi" />
+
+        <!-- INDIKATOR WIFI CONNECTED (DIPAPARKAN BILA DAH CONNECTED) -->
+        <div id="wifiConnectedIndicator" class="wifi-connected-indicator">
+          <span class="wifi-connected-dot"></span>
+          <span id="wifiConnectedInfoText">Wifi Connected</span>
         </div>
-        <div class="form-group">
-          <label>Wi-Fi Password</label>
-          <input type="password" id="cfgWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" />
+
+        <!-- RUANGAN INPUT SSID & PASSWORD (DIHILANGKAN BILA DAH CONNECTED) -->
+        <div id="wifiCredentialsForm">
+          <div class="form-group">
+            <label>Wi-Fi SSID</label>
+            <input type="text" id="cfgWifiSsid" class="form-control" placeholder="Nama Hotspot / Wi-Fi" />
+          </div>
+          <div class="form-group">
+            <label>Wi-Fi Password</label>
+            <input type="password" id="cfgWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" />
+          </div>
+          <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="saveWifiToEsp()">💾 HANTAR & SAMBUNG WI-FI</button>
         </div>
-        <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="saveWifiToEsp()">💾 HANTAR & SAMBUNG WI-FI</button>
       </div>
 
       <!-- MQTT SECTION -->
@@ -639,6 +671,27 @@
       t.classList.add("show");
       clearTimeout(t._timer);
       t._timer = setTimeout(() => t.classList.remove("show"), 3600);
+    }
+
+    // ================= WIFI UI STATE HELPER =================
+    function updateWifiConnectionUi(isConnected, ssid = "") {
+      const wifiPill = document.getElementById("wifiPill");
+      const formEl = document.getElementById("wifiCredentialsForm");
+      const indicatorEl = document.getElementById("wifiConnectedIndicator");
+      const infoTextEl = document.getElementById("wifiConnectedInfoText");
+
+      if (isConnected) {
+        wifiPill.textContent = ssid ? `WIFI: ${ssid}` : "WIFI: ONLINE";
+        wifiPill.classList.add("active");
+        if (formEl) formEl.style.display = "none";
+        if (indicatorEl) indicatorEl.style.display = "flex";
+        if (infoTextEl) infoTextEl.textContent = "Wifi Connected";
+      } else {
+        wifiPill.textContent = "WIFI: OFFLINE";
+        wifiPill.classList.remove("active");
+        if (formEl) formEl.style.display = "block";
+        if (indicatorEl) indicatorEl.style.display = "none";
+      }
     }
 
     // ================= BLUETOOTH SYSTEM PERMISSION NOTIFICATION & SCANNER =================
@@ -977,9 +1030,7 @@
       } else if (data.type === "WIFI_CONNECTING") {
         showToast("ESP32 menyambung ke Wi-Fi: " + data.ssid, "#ffab00");
       } else if (data.type === "WIFI_CONNECTED") {
-        const wifiPill = document.getElementById("wifiPill");
-        wifiPill.textContent = `WIFI: ${data.ssid}`;
-        wifiPill.classList.add("active");
+        updateWifiConnectionUi(true, data.ssid);
         closeWifiScanPopup();
         showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676");
 
@@ -994,17 +1045,19 @@
           connectWebMqtt();
         }
       } else if (data.type === "WIFI_FAILED") {
+        updateWifiConnectionUi(false);
         showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55");
       } else if (data.type === "MQTT_CONNECTED") {
         const mqttPill = document.getElementById("mqttPill");
         mqttPill.textContent = "MQTT: ONLINE";
         mqttPill.classList.add("active");
+        updateWifiConnectionUi(true);
         showToast("✅ ESP32 MQTT Connected!", "#00e676");
       } else if (data.type === "STATUS_INFO") {
         if (data.wifi) {
-          const wifiPill = document.getElementById("wifiPill");
-          wifiPill.textContent = `WIFI: ${data.ssid}`;
-          wifiPill.classList.add("active");
+          updateWifiConnectionUi(true, data.ssid);
+        } else {
+          updateWifiConnectionUi(false);
         }
         if (data.broker) document.getElementById("cfgMqttBroker").value = data.broker;
         if (data.user) document.getElementById("cfgMqttUser").value = data.user;
@@ -1185,6 +1238,10 @@
       });
 
       mqttClient.on("message", (_t, payload) => {
+        const wifiPill = document.getElementById("wifiPill");
+        if (!wifiPill.classList.contains("active")) {
+          updateWifiConnectionUi(true);
+        }
         processIncomingJson(payload.toString());
       });
 
