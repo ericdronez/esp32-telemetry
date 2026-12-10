@@ -1199,13 +1199,13 @@
     }
 
     function updateTelemetryDashboard(d) {
-      // Sensor LEAN ANGLE adalah PITCH, dan PITCH adalah LEAN ANGLE
-      const sensorPitchForLean = d.pitch ?? d.pitch_deg ?? 0;
-      const sensorLeanForPitch = d.roll ?? d.lean ?? 0;
+      // Lean Angle menggunakan data Lean Angle, dan Pitch menggunakan data Pitch
+      const sensorLean = d.roll ?? d.lean ?? 0;
+      const sensorPitch = d.pitch ?? d.pitch_deg ?? 0;
 
-      const lean = normalizeLeanAngle(sensorPitchForLean);
+      const lean = normalizeLeanAngle(sensorLean);
       const absLean = Math.min(TELEMETRY_CONFIG.leanMaxDeg, Math.abs(lean));
-      const pitch = normalizePitchAngle(sensorLeanForPitch);
+      const pitch = normalizePitchAngle(sensorPitch);
 
       const speed = parseFloat(d.speed ?? d.speed_kmh ?? d.spd) || 0;
       const latG = parseFloat(d.latG ?? d.lat_g) || 0;
