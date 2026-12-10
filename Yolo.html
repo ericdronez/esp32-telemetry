@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Telemetry - ESP32-C3 Ride (Test & Simulator)</title>
+    <script src="./paho-mqtt-min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0b0e11; --panel-bg: #15191e; --border-color: #262c34;
+            --text-main: #e6edf3; --text-muted: #8b949e;
+            --accent-blue: #00d2ff; --accent-red: #ff3b30;
+            --accent-green: #34c759; --accent-yellow: #ffcc00;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-main); font-size: 12px; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; background: #101418; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
+        .top-actions { display: flex; align-items: center; gap: 10px; }
+        .btn-offline-nav { background: #21262d; color: var(--accent-blue); border: 1px solid var(--accent-blue); padding: 4px 12px; border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 11px; text-decoration: none; transition: 0.2s; }
+        .btn-offline-nav:hover { background: var(--accent-blue); color: #0b0e11; }
+        .mqtt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #181d23; padding: 6px 16px; border-bottom: 1px solid var(--border-color); }
+        .mqtt-bar input { background: #0b0e11; border: 1px solid var(--border-color); color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; }
+        .btn-primary { background: #1f6feb; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; }
+        .btn-sim { background: #2ea043; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; }
+        .btn-sim.running { background: #da3633; }
+        .main-layout { display: grid; grid-template-columns: 245px 1fr; gap: 10px; padding: 10px; height: calc(100vh - 76px); }
+        .sidebar { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+        .card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; }
+        .card-header { font-size: 11px; font-weight: 700; color: var(--accent-blue); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 5px; }
+        .stat-val { font-weight: 700; font-family: 'Consolas', monospace; }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+        .btn-action { background: #21262d; border: 1px solid var(--border-color); color: var(--text-main); padding: 5px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+        .btn-action:hover { background: #30363d; }
+        .right-column { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+
+        /* Top 4 Telemetry Charts */
+        .charts-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; height: 115px; flex-shrink: 0; }
+        .chart-card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; }
+        .chart-header { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 4px; }
+        .chart-canvas { width: 100%; flex: 1; background: #0d1014; border-radius: 3px; }
+
+        /* New ESP32 JSON Telemetry Visual Panel */
+        .esp32-visual-box {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 12px 16px;
+            position: relative;
+            display: grid;
+            grid-template-columns: 170px 1fr 220px;
+            align-items: center;
+            gap: 16px;
+            min-height: 170px;
+            flex-shrink: 0;
+        }
+        .va-tag { position: absolute; top: 0; left: 0; background: var(--accent-blue); color: #000; font-size: 10px; font-weight: 800; padding: 2px 8px; border-bottom-right-radius: 6px; }
+        .g-radar-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; }
+        .g-radar-caption { font-size: 10px; color: var(--text-muted); font-family: 'Consolas', monospace; }
+
+        .g-bars-section { display: flex; flex-direction: column; gap: 10px; }
+        .g-meter-row { display: flex; flex-direction: column; gap: 4px; }
+        .g-meter-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
+        .meter-track {
+            position: relative;
+            height: 14px;
+            background: #0b0e11;
+            border: 1px solid var(--border-color);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .meter-center-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            background: #484f58;
+            z-index: 2;
+        }
+        .meter-fill-neg {
+            position: absolute;
+            right: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-blue);
+            transition: width 0.08s linear;
+        }
+        .meter-fill-pos {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: var(--accent-red);
+            transition: width 0.08s linear;
+        }
+        .meter-scale {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--text-muted);
+            font-family: 'Consolas', monospace;
+        }
+
+        .json-fields-box {
+            border-left: 1px solid var(--border-color);
+            padding-left: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .json-fields-title {
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--accent-yellow);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .json-kv-grid {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 4px 10px;
+            font-size: 11px;
+        }
+        .json-key { color: var(--text-muted); font-family: 'Consolas', monospace; }
+        .json-val { color: var(--text-main); font-weight: 700; font-family: 'Consolas', monospace; }
+
+        /* Tracker & Map */
+        .tracker-box { flex: 1; min-height: 260px; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+        .tracker-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #1a1f26; border-bottom: 1px solid var(--border-color); z-index: 20; }
+        .toolbar-controls { display: flex; align-items: center; gap: 8px; }
+        .toggle-group { display: flex; background: #0b0e11; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; }
+        .toggle-btn { padding: 4px 16px; border: none; background: transparent; color: var(--text-muted); font-weight: 700; cursor: pointer; font-size: 11px; }
+        .toggle-btn.active { background: #e6edf3; color: #0b0e11; }
+        .canvas-container { flex: 1; position: relative; width: 100%; height: 100%; min-height: 220px; }
+        #passiveCanvas { width: 100%; height: 100%; display: block; background: #0e1115; }
+        #mapView { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; display: none; background: #0e1115; z-index: 10; }
+        .records-hud { position: absolute; top: 12px; left: 12px; background: rgba(11, 14, 17, 0.88); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; z-index: 500; pointer-events: none; }
+        .records-hud div { font-size: 11px; margin-bottom: 3px; font-weight: 600; }
+        .gps-status-badge { position: absolute; top: 12px; right: 12px; background: rgba(11, 14, 17, 0.9); border: 1px solid var(--border-color); padding: 5px 10px; border-radius: 6px; z-index: 500; font-size: 11px; font-weight: 700; color: var(--accent-yellow); }
+        .cam-box { position: absolute; bottom: 12px; right: 12px; width: 190px; height: 110px; border: 2px solid var(--border-color); border-radius: 6px; overflow: hidden; z-index: 500; display: flex; flex-direction: column; background: #000; }
+        .colour-bars { flex: 1; display: flex; }
+        .colour-bars span { flex: 1; }
+        .cam-footer { background: rgba(0,0,0,0.85); color: #fff; font-size: 9px; text-align: center; padding: 2px; font-weight: 700; }
+        .gps-callout-label { background: rgba(11, 14, 17, 0.92); border: 1px solid #444; color: #fff; font-weight: bold; font-size: 10px; padding: 2px 5px; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div>Network Time : <span id="netClock">--:--:--</span></div>
+        <div class="top-actions">
+            <a href="offline.html" onclick="syncSessionToOffline()" class="btn-offline-nav">📂 Offline System</a>
+            <div id="mqttStatus" style="color: var(--accent-yellow); font-weight: bold;">🟡 Masukkan MQTT User & Pass</div>
+        </div>
+    </div>
+
+    <div class="mqtt-bar">
+        <label>MQTT Username:</label><input type="text" id="emqxUser" placeholder="Username" style="width:120px;">
+        <label>MQTT Password:</label><input type="password" id="emqxPass" placeholder="Password" style="width:120px;">
+        <label>MQTT Topic:</label><input type="text" id="emqxTopic" value="telemetry_ride" style="width:125px;">
+        <button class="btn-primary" onclick="saveAndConnect()">Save & Connect</button>
+        <button class="btn-sim" id="btnSim" onclick="toggleSim()">▶ Simulate Ride</button>
+    </div>
+
+    <div class="main-layout">
+        <div class="sidebar">
+            <div class="card">
+                <div class="card-header">CONNECTION</div>
+                <div class="stat-row"><span>Status:</span><span class="stat-val" id="connState" style="color: var(--accent-yellow);">Waiting...</span></div>
+                <div class="stat-row"><span>Download (RX):</span><span class="stat-val" style="color: var(--accent-blue);" id="rxSpeed">0.00 KB/s</span></div>
+                <div class="stat-row"><span>Upload (TX):</span><span class="stat-val" style="color: var(--accent-green);" id="txSpeed">0.00 KB/s</span></div>
+                <div class="stat-row"><span>SD Card:</span><span class="stat-val" id="sdStatus" style="color: var(--text-muted);">--</span></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">SESSION DATA — REALTIME MAP</div>
+                <div class="stat-row"><span>Device:</span><span class="stat-val">XIAO ESP32-C3</span></div>
+                <div class="stat-row"><span>Current Lap:</span><span class="stat-val" id="lapNum">Lap 1</span></div>
+                <div class="stat-row"><span>Live Timer:</span><span class="stat-val" id="timerText">00:00.0</span></div>
+                <div class="stat-row"><span>Peak Total G:</span><span class="stat-val" style="color:var(--accent-yellow)" id="peakGText">0.00G</span></div>
+                <div class="stat-row"><span>Top Speed:</span><span class="stat-val" style="color:var(--accent-blue)" id="sideTopSpeed">0.0 km/h</span></div>
+                <div class="stat-row"><span>GPS Points:</span><span class="stat-val" id="pointCount">0</span></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">LAP TIMES</div>
+                <div id="lapHistory" style="font-size: 11px; color: var(--text-muted); min-height: 24px;">L1 (Live): 00:00.0</div>
+                <div class="btn-grid">
+                    <button class="btn-action" onclick="toggleTimer()">▶ Start / Pause</button>
+                    <button class="btn-action" onclick="recordLap()">🏁 Record Lap</button>
+                    <button class="btn-action" onclick="resetTimer()">↺ Reset Lap</button>
+                    <button class="btn-action" onclick="resetAllData()">🗑 Reset All</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="right-column">
+            <div class="charts-grid">
+                <div class="chart-card"><div class="chart-header"><span>SPEED (km/h)</span><span id="lblChartSpeed" style="color:var(--accent-blue)">0.0</span></div><canvas id="chartSpeed" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>LAT G (latG)</span><span id="lblChartLatG" style="color:var(--accent-green)">0.00G</span></div><canvas id="chartLatG" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>LON G (lonG)</span><span id="lblChartLonG" style="color:var(--accent-red)">0.00G</span></div><canvas id="chartLonG" class="chart-canvas"></canvas></div>
+                <div class="chart-card"><div class="chart-header"><span>TOTAL G (totalG)</span><span id="lblChartTotalG" style="color:var(--accent-yellow)">0.00G</span></div><canvas id="chartTotalG" class="chart-canvas"></canvas></div>
+            </div>
+
+            <div class="esp32-visual-box">
+                <div class="va-tag">ESP32 JSON Telemetry</div>
+
+                <div class="g-radar-wrap">
+                    <svg id="gVectorRadar" width="136" height="136" viewBox="0 0 140 140">
+                        <circle cx="70" cy="70" r="62" fill="#0b0e11" stroke="#2d3540" stroke-width="2"/>
+                        <circle cx="70" cy="70" r="41" fill="none" stroke="#1e242c" stroke-width="1" stroke-dasharray="3 3"/>
+                        <circle cx="70" cy="70" r="20" fill="none" stroke="#1e242c" stroke-width="1" stroke-dasharray="3 3"/>
+                        <line x1="8" y1="70" x2="132" y2="70" stroke="#262c34" stroke-width="1"/>
+                        <line x1="70" y1="8" x2="70" y2="132" stroke="#262c34" stroke-width="1"/>
+                        <line id="gVectorLine" x1="70" y1="70" x2="70" y2="70" stroke="#00d2ff" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle id="gVectorDot" cx="70" cy="70" r="6" fill="#ffcc00" stroke="#ffffff" stroke-width="1.5"/>
+                        <text x="70" y="96" text-anchor="middle" fill="#8b949e" font-family="Consolas, monospace" font-size="9">TOTAL G</text>
+                        <text id="radarTotalGText" x="70" y="110" text-anchor="middle" fill="#ffffff" font-family="Consolas, monospace" font-weight="700" font-size="12">0.00G</text>
+                    </svg>
+                    <div class="g-radar-caption" id="radarCoordsText">latG: 0.00 | lonG: 0.00</div>
+                </div>
+
+                <div class="g-bars-section">
+                    <div class="g-meter-row">
+                        <div class="g-meter-top">
+                            <span style="color: var(--accent-green);">LATERAL G (latG)</span>
+                            <span id="valLatG" style="font-family: 'Consolas', monospace;">0.00G</span>
+                        </div>
+                        <div class="meter-track">
+                            <div class="meter-center-line"></div>
+                            <div class="meter-fill-neg" id="barLatGNeg"></div>
+                            <div class="meter-fill-pos" id="barLatGPos"></div>
+                        </div>
+                        <div class="meter-scale"><span>-2.0G</span><span>0.0G</span><span>+2.0G</span></div>
+                    </div>
+
+                    <div class="g-meter-row">
+                        <div class="g-meter-top">
+                            <span style="color: var(--accent-red);">LONGITUDINAL G (lonG)</span>
+                            <span id="valLonG" style="font-family: 'Consolas', monospace;">0.00G</span>
+                        </div>
+                        <div class="meter-track">
+                            <div class="meter-center-line"></div>
+                            <div class="meter-fill-neg" id="barLonGNeg"></div>
+                            <div class="meter-fill-pos" id="barLonGPos"></div>
+                        </div>
+                        <div class="meter-scale"><span>-2.0G</span><span>0.0G</span><span>+2.0G</span></div>
+                    </div>
+                </div>
+
+                <div class="json-fields-box">
+                    <div class="json-fields-title">Live JSON Payload</div>
+                    <div class="json-kv-grid" id="liveJsonFields">
+                        <span class="json-key">speed_kmh</span><span class="json-val">0.0</span>
+                        <span class="json-key">totalG</span><span class="json-val">0.00</span>
+                        <span class="json-key">gps_valid</span><span class="json-val">false</span>
+                        <span class="json-key">lat / lng</span><span class="json-val">0.00000, 0.00000</span>
+                        <span class="json-key">sd / up_kbps</span><span class="json-val">-- / 0.0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tracker-box">
+                <div class="tracker-toolbar">
+                    <div style="font-weight: 700; font-size: 13px;">Passive GPS Tracker / GPS Data Logger</div>
+                    <div class="toolbar-controls">
