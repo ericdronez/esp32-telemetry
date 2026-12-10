@@ -1086,7 +1086,7 @@
       } catch (e) {}
     })();
 
-    // ================= SENSOR MPU6050: LEAN ANGLE & PITCH (100% MENGIKUT index.txt) =================
+    // ================= SENSOR MPU6050: LEAN ANGLE <-> PITCH DITUKARKAN =================
     function updateMotoGPGauge(leanDeg, speedKmh) {
       const absLean = Math.min(90, Math.abs(leanDeg));
       const leanEl = document.getElementById('vaLean');
@@ -1156,10 +1156,10 @@
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
-      // Bacaan data MPU6050 100% mengikut processTelemetry(data) dalam index.txt
+      // Pertukaran paksi sensor: Lean Angle membaca Pitch, dan Pitch membaca Lean Angle (roll/lean)
       const speed = parseFloat(data.speed ?? data.speed_kmh ?? data.spd ?? 0) || 0;
-      const lean = parseFloat(data.roll ?? data.lean ?? 0) || 0;
-      const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+      const lean = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+      const pitch = parseFloat(data.roll ?? data.lean ?? 0) || 0;
       const latG = parseFloat(data.latG ?? data.lat_g ?? 0) || 0;
       const lonG = parseFloat(data.lonG ?? data.lon_g ?? 0) || 0;
       const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG)) || 0;
@@ -1167,23 +1167,6 @@
 
       updateMotoGPGauge(lean, speed);
       updateGyroLevel(Math.abs(lean));
-
-      if (data.maxLeft !== undefined) {
-        const incomingLeft = Math.abs(parseFloat(data.maxLeft));
-        if (incomingLeft > maxLeftLean) {
-          maxLeftLean = incomingLeft;
-          document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
-          updateGyroLevel(maxLeftLean);
-        }
-      }
-      if (data.maxRight !== undefined) {
-        const incomingRight = Math.abs(parseFloat(data.maxRight));
-        if (incomingRight > maxRightLean) {
-          maxRightLean = incomingRight;
-          document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
-          updateGyroLevel(maxRightLean);
-        }
-      }
 
       document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
 
