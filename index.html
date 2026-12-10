@@ -440,13 +440,13 @@
                 sdEl.style.color = data.sd ? '#34c759' : '#ff3b30';
             }
 
-            const speed = parseFloat(data.speed ?? 0);
-            // Pertukaran paksi sensor: Lean Angle (darjah lean kiri/kanan) membaca pitch, dan PITCH (BRAKE +Pitch & THROTTLE -Pitch) membaca roll/lean
-            const lean = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
-            const pitch = parseFloat(data.roll ?? data.lean ?? 0) || 0;
-            const latG = parseFloat(data.latG ?? 0);
-            const lonG = parseFloat(data.lonG ?? 0);
-            const gforce = parseFloat(data.gforce ?? Math.hypot(latG, lonG));
+            // Penyelarasan JSON ESP32 (json_ino.txt): lean ikut roll/lean, pitch ikut pitch, speed_kmh, totalG
+            const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+            const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
+            const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+            const latG = parseFloat(data.latG ?? 0) || 0;
+            const lonG = parseFloat(data.lonG ?? 0) || 0;
+            const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
             const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
 
             updateMotoGPGauge(lean, speed);
@@ -653,10 +653,10 @@
                     up_kbps: (14.2 + Math.random() * 2).toFixed(1),
                     sd: true,
                     gps_valid: true,
-                    speed: Math.abs(Math.sin(simAngle) * 145) + 35,
-                    pitch: Math.sin(simAngle * 1.5) * 90,
-                    lean: Math.cos(simAngle * 2) * 24,
-                    gforce: Math.sin(simAngle * 1.5) * 1.1,
+                    speed_kmh: Math.abs(Math.sin(simAngle) * 145) + 35,
+                    lean: Math.sin(simAngle * 1.5) * 90,
+                    pitch: Math.cos(simAngle * 2) * 24,
+                    totalG: Math.sin(simAngle * 1.5) * 1.1,
                     lat: 3.157900 + Math.sin(simAngle) * 0.0025,
                     lng: 101.711600 + Math.cos(simAngle) * 0.0035
                 };
