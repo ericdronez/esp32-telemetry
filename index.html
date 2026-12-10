@@ -61,7 +61,7 @@
     /* MAIN GRID */
     .container { max-width: 1200px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
 
-    /* DUAL GAUGE SECTION */
+    /* DUAL GAUGE SECTION (REBUILT FROM index.txt) */
     .gauges-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
     @media (max-width: 768px) { .gauges-row { grid-template-columns: 1fr; } }
 
@@ -69,41 +69,42 @@
       background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
       padding: 16px; display: flex; flex-direction: column; align-items: center; position: relative;
     }
-    .gauge-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim); margin-bottom: 8px; font-weight: 700; }
-    .gauge-svg { width: 100%; max-width: 280px; height: auto; }
+    .gauge-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim); margin-bottom: 10px; font-weight: 700; }
     .gauge-substats {
-      width: 100%; display: flex; justify-content: space-around; margin-top: 8px;
+      width: 100%; display: flex; justify-content: space-around; margin-top: 12px;
       padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px;
     }
     .substat-box { text-align: center; }
     .substat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; }
     .substat-val { font-size: 15px; font-weight: 800; color: var(--text-main); margin-top: 2px; }
 
-    /* SPEED & PITCH STAGE WITH VERTICAL BARS */
-    .speed-pitch-stage {
-      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    /* PITCH BARS PANEL (FROM index.txt) */
+    .pitch-panel-body {
+      width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 6px 4px;
     }
-    .speed-pitch-stage .gauge-svg { flex: 1; max-width: 245px; }
-    .vertical-pitch-bars {
-      display: flex; gap: 10px; align-items: stretch; height: 156px; padding: 4px 2px;
+    .pitch-readout-header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #090d14; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
     }
-    .vbar-col {
-      display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 44px;
+    .pitch-big-val { font-size: 28px; font-weight: 900; font-family: monospace; color: var(--accent-cyan); }
+    .pitch-scale-select {
+      background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px; font-weight: 700;
     }
-    .vbar-tag { font-size: 9px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; text-align: center; line-height: 1.15; }
-    .vbar-track {
-      position: relative; width: 14px; flex: 1; margin: 4px 0;
-      background: #090d14; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+    .pitch-bars-list { display: flex; flex-direction: column; gap: 14px; }
+    .pitch-bar-row { display: flex; align-items: center; gap: 10px; }
+    .pitch-bar-label { width: 128px; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; }
+    .pitch-bar-track {
+      flex: 1; height: 20px; background: #090d14; border: 1px solid var(--border);
+      border-radius: 6px; overflow: hidden;
     }
-    .vbar-fill-brake {
-      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
-      background: var(--accent-red); transition: height 0.1s linear;
+    .pitch-bar-fill-brake {
+      height: 100%; width: 0%; background: var(--accent-red); transition: width 0.08s linear;
     }
-    .vbar-fill-accel {
-      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
-      background: var(--accent-green); transition: height 0.1s linear;
+    .pitch-bar-fill-throttle {
+      height: 100%; width: 0%; background: var(--accent-green); transition: width 0.08s linear;
     }
-    .vbar-val { font-size: 10px; font-weight: 800; font-family: monospace; color: var(--text-main); }
+    .pitch-bar-pct { width: 44px; text-align: right; font-size: 13px; font-weight: 800; font-family: monospace; }
 
     /* SENSOR METRICS GRID */
     .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -178,8 +179,10 @@
       box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 3000; opacity: 0; pointer-events: none; transition: 0.3s;
     }
     #toast.show { opacity: 1; }
-  </style>
-</head>
+---
+
+### BAHAGIAN 2 / 4 (`<body>`, Header, Meter Lean Angle & Speed dari `index.txt`, Panel Pitch dari `index.txt`, Metrics, Map, Lap Timer & Modals)
+```html
 <body>
 
   <!-- TOP HEADER -->
@@ -206,28 +209,37 @@
   <!-- MAIN CONTENT -->
   <main class="container">
 
-    <!-- DUAL CIRCULAR GAUGES -->
+    <!-- REBUILT GAUGES SECTION (MERUJUK TERUS KEPADA index.txt) -->
     <section class="gauges-row">
-      <!-- LEFT GAUGE: LEAN ANGLE -->
+      <!-- KIRI: MOTOGP LEAN ANGLE & SPEED GAUGE (DARI index.txt) -->
       <div class="gauge-card">
-        <div class="gauge-title">LEAN ANGLE (ROLL)</div>
-        <svg class="gauge-svg" viewBox="0 0 260 180">
-          <path d="M 30 140 A 100 100 0 0 1 230 140" fill="none" stroke="#1c273a" stroke-width="16" stroke-linecap="round"/>
-          <path id="leanArc" d="" fill="none" stroke="#00f0ff" stroke-width="16" stroke-linecap="round"/>
-          <line x1="130" y1="30" x2="130" y2="50" stroke="#8b9bb4" stroke-width="2"/>
-          <text id="leanValText" x="130" y="118" text-anchor="middle" fill="#ffffff" font-size="38" font-weight="900">0°</text>
-          <text id="leanDirText" x="130" y="142" text-anchor="middle" fill="#00f0ff" font-size="12" font-weight="700" letter-spacing="2">CENTER</text>
-          <text x="28" y="165" fill="#8b9bb4" font-size="11" font-weight="700">L 90°</text>
-          <text x="232" y="165" text-anchor="end" fill="#8b9bb4" font-size="11" font-weight="700">90° R</text>
+        <div class="gauge-title">LEAN ANGLE &amp; SPEED (KM/J)</div>
+        <svg id="motogpGauge" width="210" height="195" viewBox="0 0 190 185">
+          <circle cx="95" cy="92" r="83" fill="#050709" stroke="#8a96b8" stroke-width="2.5"/>
+          <circle cx="95" cy="92" r="76" fill="none" stroke="#e6edf3" stroke-width="2.5"/>
+          <rect x="92" y="2" width="6" height="8" fill="none" stroke="#8a96b8" stroke-width="1"/>
+          <line x1="95" y1="9" x2="95" y2="41" stroke="#ffffff" stroke-width="2"/>
+          <line x1="40" y1="22" x2="66" y2="56" stroke="#8a96b8" stroke-width="1.5"/>
+          <line x1="168" y1="36" x2="132" y2="63" stroke="#8a96b8" stroke-width="1.5"/>
+          <line x1="20" y1="145" x2="31" y2="137" stroke="#8a96b8" stroke-width="4"/>
+          <line x1="120" y1="128" x2="152" y2="173" stroke="#8a96b8" stroke-width="1.5"/>
+          <line x1="95" y1="145" x2="95" y2="159" stroke="#ffffff" stroke-width="1.5"/>
+          <g id="gaugeSegments"></g>
+          <path d="M 46 92 A 49 49 0 0 1 144 92" fill="none" stroke="#d8dde3" stroke-width="8"/>
+          <path d="M 46 92 A 49 49 0 0 0 144 92" fill="none" stroke="#363a40" stroke-width="14"/>
+          <text id="vaLean" x="97" y="84" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="34">0°</text>
+          <text x="95" y="100" text-anchor="middle" fill="#d8dde3" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="11" letter-spacing="0.5">LEAN ANGLE</text>
+          <text id="vaSpeed" x="95" y="119" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="16">0</text>
+          <text x="95" y="137" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="15">km/j</text>
         </svg>
         <div class="gauge-substats">
           <div class="substat-box">
-            <div class="substat-label">MAX LEAN LEFT</div>
-            <div class="substat-val" id="maxLeanL">0.0°</div>
+            <div class="substat-label">MAX LEFT LEAN</div>
+            <div class="substat-val" style="color:var(--accent-cyan);" id="maxLeanL">0.0°</div>
           </div>
           <div class="substat-box">
-            <div class="substat-label">MAX LEAN RIGHT</div>
-            <div class="substat-val" id="maxLeanR">0.0°</div>
+            <div class="substat-label">MAX RIGHT LEAN</div>
+            <div class="substat-val" style="color:var(--accent-red);" id="maxLeanR">0.0°</div>
           </div>
           <div class="substat-box">
             <button class="btn" style="padding:4px 8px; font-size:10px;" onclick="resetMaxLean()">RESET MAX</button>
@@ -235,31 +247,35 @@
         </div>
       </div>
 
-      <!-- RIGHT GAUGE: GPS SPEED & PITCH -->
+      <!-- KANAN: PITCH (BRAKE +PITCH / THROTTLE -PITCH) (DARI index.txt) -->
       <div class="gauge-card">
-        <div class="gauge-title">GPS SPEED & PITCH</div>
-        <div class="speed-pitch-stage">
-          <svg class="gauge-svg" viewBox="0 0 260 180">
-            <path d="M 30 140 A 100 100 0 0 1 230 140" fill="none" stroke="#1c273a" stroke-width="16" stroke-linecap="round"/>
-            <path id="speedArc" d="" fill="none" stroke="#ff2a55" stroke-width="16" stroke-linecap="round"/>
-            <line x1="130" y1="28" x2="130" y2="52" stroke="#ffffff" stroke-width="2.5"/>
-            <text id="speedValText" x="130" y="112" text-anchor="middle" fill="#ffffff" font-size="36" font-weight="900">0.0</text>
-            <text x="130" y="130" text-anchor="middle" fill="#ff2a55" font-size="10" font-weight="700" letter-spacing="2">KM/H</text>
-            <text id="pitchGaugeText" x="130" y="147" text-anchor="middle" fill="#00f0ff" font-size="11" font-weight="800" letter-spacing="1">PITCH: 0.0°</text>
-            <text x="28" y="165" fill="#ff2a55" font-size="10" font-weight="800">+PITCH</text>
-            <text x="232" y="165" text-anchor="end" fill="#00e676" font-size="10" font-weight="800">-PITCH</text>
-          </svg>
-
-          <div class="vertical-pitch-bars">
-            <div class="vbar-col">
-              <span class="vbar-tag" style="color: var(--accent-red);">BRK<br>+P</span>
-              <div class="vbar-track"><div class="vbar-fill-brake" id="pitchBrakeBar"></div></div>
-              <span class="vbar-val" id="pitchBrakePct">0%</span>
+        <div class="gauge-title">PITCH (BRAKE +PITCH / THROTTLE -PITCH)</div>
+        <div class="pitch-panel-body">
+          <div class="pitch-readout-header">
+            <div>
+              <div class="substat-label">CURRENT PITCH</div>
+              <div class="pitch-big-val" id="vaPitch">0.0°</div>
             </div>
-            <div class="vbar-col">
-              <span class="vbar-tag" style="color: var(--accent-green);">ACC<br>-P</span>
-              <div class="vbar-track"><div class="vbar-fill-accel" id="pitchAccelBar"></div></div>
-              <span class="vbar-val" id="pitchAccelPct">0%</span>
+            <div style="text-align:right;">
+              <div class="substat-label" style="margin-bottom:4px;">MAX PITCH SCALE</div>
+              <select id="pitchScaleSel" class="pitch-scale-select">
+                <option value="15">15°</option>
+                <option value="30" selected>30°</option>
+                <option value="45">45°</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pitch-bars-list">
+            <div class="pitch-bar-row">
+              <span class="pitch-bar-label" style="color: var(--accent-red);">BRAKE (+Pitch)</span>
+              <div class="pitch-bar-track"><div class="pitch-bar-fill-brake" id="barBrake"></div></div>
+              <span class="pitch-bar-pct" id="txtBrake">0%</span>
+            </div>
+            <div class="pitch-bar-row">
+              <span class="pitch-bar-label" style="color: var(--accent-green);">THROTTLE (-Pitch)</span>
+              <div class="pitch-bar-track"><div class="pitch-bar-fill-throttle" id="barThrottle"></div></div>
+              <span class="pitch-bar-pct" id="txtThrottle">0%</span>
             </div>
           </div>
         </div>
@@ -269,8 +285,8 @@
             <div class="substat-val" id="topSpeedVal">0.0 km/h</div>
           </div>
           <div class="substat-box">
-            <div class="substat-label">PITCH (WHEELIE/STOPPIE)</div>
-            <div class="substat-val" id="pitchVal">0.0°</div>
+            <div class="substat-label">MAX GYRO LEVEL</div>
+            <div class="substat-val" style="color:var(--accent-amber);" id="maxGyroLevelText">0° UPRIGHT</div>
           </div>
           <div class="substat-box">
             <div class="substat-label">GPS SATS</div>
@@ -362,24 +378,9 @@
         <button class="close-btn" onclick="closeBleScannerModal()">&times;</button>
       </div>
       <p style="font-size:12px; color:var(--text-dim); margin-bottom:10px;">
-        Pilih peranti <b>ESP32 (MotoGP_Telemetry_C3)</b> daripada senarai peranti yang dikesan di sekitar telefon anda:
-      </p>
+    ---
 
-      <div style="display:flex; gap:8px; margin-bottom:10px;">
-        <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="requestBluetoothAccessAndScan()">🔄 IMBAS PERANTI SEKITAR</button>
-        <button class="btn" id="btnForgetSavedBle" onclick="forgetSavedBleDevice()" style="display:none;">🗑️ LUPA PERANTI</button>
-      </div>
-
-      <div id="bleScanStatusText" style="font-size:12px; color:var(--accent-amber); margin-bottom:6px;">
-        Menunggu kebenaran & imbasan Bluetooth...
-      </div>
-
-      <div class="scan-list" id="bleDeviceList">
-        <div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">
----
-
-### BAHAGIAN 3 / 4 (`<script>` PWA, BLE Permission/Scanner, dan sambungan GATT/MQTT)
-
+### BAHAGIAN 3 / 4 (`<script>` PWA, BLE Permission/Scanner, dan sambungan GATT)
 ```html
   <script>
     // ================= PWA DYNAMIC MANIFEST (PNG ICONS), SERVICE WORKER & ANDROID INSTALL =================
@@ -519,22 +520,14 @@
     let mqttClient = null;
     let pendingBleActionAfterPerm = "OPEN_MODAL";
 
-    // ================= TELEMETRY ALIGNMENT (MENGIKUT index.txt) =================
-    const TELEMETRY_CONFIG = {
-      leanMaxDeg: 90,
-      leanDeadbandDeg: 1.0,
-      leanRedThresholdDeg: 64,
-      pitchMaxDeg: 30,
-      speedMaxKmh: 300,
-      gMaxRange: 3.0
-    };
-
+    // ================= TELEMETRY STATE (MERUJUK index.txt) =================
     let leanZeroOffset = 0;
     let pitchZeroOffset = 0;
     let lastRawLean = 0;
     let lastRawPitch = 0;
     let maxLeanLeft = 0;
     let maxLeanRight = 0;
+    let maxGyroLean = 0;
     let topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
@@ -655,21 +648,30 @@
         listEl.innerHTML = `<div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">Tiada peranti dikesan lagi. Sila pastikan Bluetooth & Lokasi (GPS) telefon diaktifkan.</div>`;
         return;
       }
-      ---
 
-### BAHAGIAN 4 / 4 (JSON Handler, Wi-Fi/MQTT, **Pembaikan Lean Angle & Pitch**, Waveform, Map & Lap Timer hingga `</html>`)
+      listEl.innerHTML = items.map((item) => {
+        const isEsp = (item.name || "").toLowerCase().includes("motogp") || (item.name || "").toLowerCase().includes("esp32");
+        ---
 
+### BAHAGIAN 4 / 4 (JSON Handler, Wi-Fi/MQTT, **Meter Lean Angle + Speed + Pitch dari `index.txt`**, Waveform, Map & Lap Timer hingga `</html>`)
 ```html
     async function sendBleCmd(obj) {
       if (obj && obj.cmd === "CALIBRATE") {
-        applyLocalTareCalibration();
-      }
-      if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        if (obj && obj.cmd === "CALIBRATE") {
-          showToast("Tare setempat ditetapkan pada 0.0°.", "#00f0ff");
+        if (rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+          leanZeroOffset = 0;
+          pitchZeroOffset = 0;
+          resetMaxLean();
+          updateMotoGPGauge(0, 0);
+          updatePitchBars(0);
         } else {
-          showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
+          applyLocalTareCalibration();
+          showToast("Tare setempat ditetapkan pada 0.0°.", "#00f0ff");
+          return;
         }
+      }
+
+      if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
+        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
         return;
       }
       const encoder = new TextEncoder();
@@ -697,8 +699,10 @@
         data.speed_kmh !== undefined ||
         data.roll !== undefined ||
         data.lean !== undefined ||
+        data.Lean_Angle_deg !== undefined ||
         data.pitch !== undefined ||
-        data.pitch_deg !== undefined
+        data.pitch_deg !== undefined ||
+        data.Pitch_deg !== undefined
       ) {
         updateTelemetryDashboard(data);
       } else if (data.type === "WIFI_SCAN_START") {
@@ -823,7 +827,7 @@
         try { mqttClient.end(true); } catch (e) {}
       }
 
-      const url = `wss://${broker}:${wssPort}/mqtt`;
+      const url = /^wss?:\/\//i.test(broker) ? broker : `wss://${broker}:${wssPort}/mqtt`;
       const clientId = "WebCockpit_" + Math.random().toString(16).slice(2, 8);
       mqttClient = mqtt.connect(url, { clientId, username: user, password: pass, reconnectPeriod: 4000 });
 
@@ -859,48 +863,41 @@
       } catch (e) {}
     })();
 
-    // ================= GAUGES & TELEMETRY RENDERER (DIBAIKI MENGIKUT index.txt) =================
-    // Trek semi bulatan latar belakang: M 30 140 A 100 100 0 0 1 230 140
-    // Pusat bulatan: cx = 130, cy = 140, jejari r = 100
-    // Titik kiri (-90°): (30, 140) | Titik atas tengah (0°): (130, 40) | Titik kanan (+90°): (230, 140)
-    const GAUGE_CX = 130;
-    const GAUGE_CY = 140;
-    const GAUGE_R = 100;
-
+    // ================= MOTOGP LEAN ANGLE, SPEED (KM/J) & PITCH (DARI index.txt) =================
     function applyLocalTareCalibration() {
       leanZeroOffset = lastRawLean;
       pitchZeroOffset = lastRawPitch;
-      maxLeanLeft = 0;
-      maxLeanRight = 0;
-      document.getElementById("maxLeanL").textContent = "0.0°";
-      document.getElementById("maxLeanR").textContent = "0.0°";
-      updatePitchGaugeAndBars(0);
+      resetMaxLean();
+      updateMotoGPGauge(0, 0);
+      updatePitchBars(0);
     }
 
-    function normalizeLeanAngle(rawInput) {
-      const raw = parseFloat(rawInput);
-      if (!Number.isFinite(raw)) return 0;
-      lastRawLean = raw;
-      const diff = raw - leanZeroOffset;
-      return Math.max(-TELEMETRY_CONFIG.leanMaxDeg, Math.min(TELEMETRY_CONFIG.leanMaxDeg, diff));
-    }
+    function updateMotoGPGauge(leanDeg, speedKmh) {
+      const absLean = Math.min(90, Math.abs(leanDeg));
+      const leanEl = document.getElementById("vaLean");
+      leanEl.textContent = Math.round(absLean) + "°";
+      leanEl.setAttribute("fill", absLean >= 64 ? "#ff1e1e" : "#ffffff");
+      document.getElementById("vaSpeed").textContent = Math.round(speedKmh);
 
-    function normalizePitchAngle(rawInput) {
-      const raw = parseFloat(rawInput);
-      if (!Number.isFinite(raw)) return 0;
-      lastRawPitch = raw;
-      return raw - pitchZeroOffset;
-    }
+      const segContainer = document.getElementById("gaugeSegments");
+      segContainer.innerHTML = "";
 
-    // Sudut kompas: 0° = atas (130, 40), -90° = kiri (30, 140), +90° = kanan (230, 140)
-    function polarToCartesian(cx, cy, r, angleDeg) {
-      const rad = (angleDeg - 90) * Math.PI / 180.0;
-      return {
-        x: Number((cx + (r * Math.cos(rad))).toFixed(3)),
-        y: Number((cy + (r * Math.sin(rad))).toFixed(3))
-      };
-    }
+      const segmentColors = ["#18a838", "#8ea818", "#b88614", "#b85010", "#a81c14", "#ff1e1e"];
+      const totalBlocks = 6;
+      const isLeft = leanDeg < 0;
 
-    // Lukis lengkungan mengikut arah jam (sweep-flag = 1) dari startAngle ke endAngle di atas semi bulatan
-    function buildSemiArcPath(cx, cy, r, startAngle, endAngle) {
-      const s = Math.max(-90, Math.min(90, startAngle));
+      const cx = 95, cy = 92, rInner = 54, rOuter = 69;
+      const baseStepDeg = 64 / 5;
+      const gapDeg = 1.4;
+
+      for (let i = 0; i < totalBlocks; i++) {
+        let startOffset, endOffset, isLit;
+
+        if (i < 5) {
+          startOffset = i * baseStepDeg + gapDeg / 2;
+          endOffset = (i + 1) * baseStepDeg - gapDeg / 2;
+          const blockThreshold = (i / 5) * 64;
+          isLit = absLean > 1 && absLean > blockThreshold;
+        } else {
+          startOffset = 64 + gapDeg / 2;
+          endOffset = 90 - gapDeg / 2;
