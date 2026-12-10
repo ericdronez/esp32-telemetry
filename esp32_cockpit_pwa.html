@@ -1,272 +1,435 @@
-<!DOCTYPE html>
-<html lang="ms">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Telemetry Dashboard - MPU6050 & GPS</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --accent: #38bdf8;
-      --danger: #ef4444;
-      --success: #22c55e;
-      --text: #f8fafc;
-      --muted: #94a3b8;
+#include <Wire.h>
+#include <SPI.h>
+#include <SD.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include <TinyGPSPlus.h>
+#include <Preferences.h>
+#include <ArduinoJson.h>
+#include <NimBLEDevice.h>
+
+// ================= PIN DEFINITIONS (XIAO ESP32-C3) =================
+#define GPS_RX_PIN    D7
+#define GPS_TX_PIN    D6
+#define SD_CS_PIN     D3
+#define MPU_ADDR      0x68
+
+// ================= BLE UUIDs =================
+#define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
+#define CHAR_TX_UUID        "beb5483e-36e1-4688-b7f5-ea07361b26a8" // Notify (ESP -> App)
+#define CHAR_RX_UUID        "6e400002-b5a3-f393-e0a9-e50e24dcca9e" // Write  (App -> ESP)
+
+// ================= OBJECTS =================
+HardwareSerial gpsSerial(1);
+TinyGPSPlus gps;
+Preferences prefs;
+WiFiClientSecure espClient;
+PubSubClient mqttClient(espClient);
+
+NimBLEServer* pServer = nullptr;
+NimBLECharacteristic* pTxCharacteristic = nullptr;
+NimBLECharacteristic* pRxCharacteristic = nullptr;
+
+// ================= STATE & CREDENTIALS =================
+bool deviceConnected = false;
+bool sdReady = false;
+String logFileName = "/ride_log.csv";
+
+String wifiSSID = "";
+String wifiPass = "";
+String mqttBroker = "";
+int mqttPort = 8883;
+String mqttUser = "";
+String mqttPass = "";
+String mqttTopic = "telemetry_ride";
+
+bool doWifiScan = false;
+bool doWifiConnect = false;
+bool doMqttConnect = false;
+
+// ================= IMU VARIABLES =================
+float roll = 0.0, pitch = 0.0;
+float latG = 0.0, lonG = 0.0, totalG = 1.0;
+float rollOffset = 0.0, pitchOffset = 0.0;
+float axOffset = 0.0, ayOffset = 0.0;
+unsigned long lastLoopTime = 0;
+unsigned long lastTelemetryTime = 0;
+
+// ================= HELPER: SEND BLE NOTIFY =================
+void sendBleMessage(const String& msg) {
+  if (deviceConnected && pTxCharacteristic != nullptr) {
+    pTxCharacteristic->setValue(msg.c_str());
+    pTxCharacteristic->notify();
+    delay(15);
+  }
+}
+
+// ================= BLE CALLBACKS =================
+class ServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override {
+    deviceConnected = true;
+    Serial.println("[BLE] Client Connected");
+  }
+  void onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, int reason) override {
+    deviceConnected = false;
+    Serial.println("[BLE] Client Disconnected -> Restarting Advertising");
+    NimBLEDevice::startAdvertising();
+  }
+};
+
+class RxCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo& connInfo) override {
+    std::string rxValue = pCharacteristic->getValue();
+    if (rxValue.length() == 0) return;
+
+    String input = String(rxValue.c_str());
+    Serial.println("[BLE RX] " + input);
+
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, input);
+    if (err) return;
+
+    const char* cmd = doc["cmd"];
+    if (!cmd) return;
+
+    if (strcmp(cmd, "SCAN_WIFI") == 0) {
+      doWifiScan = true;
+    } 
+    else if (strcmp(cmd, "SET_WIFI") == 0) {
+      wifiSSID = doc["ssid"] | "";
+      wifiPass = doc["pass"] | "";
+      prefs.begin("telemetry", false);
+      prefs.putString("w_ssid", wifiSSID);
+      prefs.putString("w_pass", wifiPass);
+      prefs.end();
+      doWifiConnect = true;
+    } 
+    else if (strcmp(cmd, "SET_MQTT") == 0) {
+      mqttBroker = doc["broker"] | "";
+      mqttPort   = doc["port"] | 8883;
+      mqttUser   = doc["user"] | "";
+      mqttPass   = doc["pass"] | "";
+      mqttTopic  = doc["topic"] | "telemetry_ride";
+
+      prefs.begin("telemetry", false);
+      prefs.putString("m_broker", mqttBroker);
+      prefs.putInt("m_port", mqttPort);
+      prefs.putString("m_user", mqttUser);
+      prefs.putString("m_pass", mqttPass);
+      prefs.putString("m_topic", mqttTopic);
+      prefs.end();
+      doMqttConnect = true;
+    } 
+    else if (strcmp(cmd, "CALIBRATE") == 0) {
+      rollOffset += roll;
+      pitchOffset += pitch;
+      axOffset += lonG;
+      ayOffset += latG;
+      sendBleMessage("{"type":"STATUS","msg":"IMU Calibrated"}");
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 16px; background: var(--card); padding: 12px 16px; border-radius: 12px; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; }
-    .btn-scan { background: var(--accent); color: #0f172a; }
-    .btn-disconnect { background: var(--danger); }
-    .btn-disconnect:disabled { opacity: 0.4; cursor: not-allowed; }
-    .status-badge { font-size: 0.85rem; padding: 6px 10px; border-radius: 6px; background: #334155; }
-    .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
-    .gauge-card { background: var(--card); border-radius: 16px; padding: 20px; text-align: center; position: relative; }
-    .gauge-ring { width: 180px; height: 180px; border-radius: 50%; border: 10px solid #334155; border-top-color: var(--accent); margin: 0 auto 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-    .gauge-val { font-size: 2.2rem; font-weight: 700; }
-    .gauge-sub { font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
-    .grid-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .data-box { background: var(--card); padding: 14px; border-radius: 12px; text-align: center; }
-    .data-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
-    .data-value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
-    .chart-card { background: var(--card); padding: 16px; border-radius: 12px; }
-    canvas { width: 100%; height: 160px; display: block; }
-  </style>
-</head>
-<body>
+    else if (strcmp(cmd, "GET_STATUS") == 0) {
+      JsonDocument st;
+      st["type"] = "STATUS_INFO";
+      st["wifi"] = (WiFi.status() == WL_CONNECTED);
+      st["ssid"] = WiFi.SSID();
+      st["mqtt"] = mqttClient.connected();
+      st["broker"] = mqttBroker;
+      st["user"] = mqttUser;
+      st["topic"] = mqttTopic;
+      String out;
+      serializeJson(st, out);
+      sendBleMessage(out);
+    }
+  }
+};
 
-  <div class="header">
-    <div>
-      <strong>TELEMETRY DASHBOARD</strong>
-      <div id="savedDeviceInfo" style="font-size: 0.8rem; color: var(--muted);">Peranti Tersimpan: Tiada</div>
-    </div>
-    <div class="controls">
-      <span id="bleStatus" class="status-badge">BLE: Terputus</span>
-      <span id="wifiStatus" class="status-badge">WiFi: Menunggu</span>
-      <button id="btnScan" class="btn-scan" onclick="scanAndConnectBLE()">Scan Bluetooth</button>
-      <button id="btnDisconnect" class="btn-disconnect" onclick="disconnectBLE()" disabled>Disconnect BLE</button>
-    </div>
-  </div>
+// ================= IMU FUNCTIONS =================
+void initMPU() {
+  Wire.begin();
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x6B);
+  Wire.write(0);
+  Wire.endTransmission(true);
 
-  <!-- DUA METER BULAT UTAMA -->
-  <div class="gauges">
-    <!-- Meter Kiri: Lean Angle & Max Lean -->
-    <div class="gauge-card">
-      <div class="gauge-ring" id="leanRing">
-        <div class="gauge-val" id="leanAngle">0.0°</div>
-        <div class="gauge-sub" id="leanDir">TEGAK</div>
-      </div>
-      <div><strong>LEAN ANGLE</strong></div>
-      <div class="gauge-sub">Max Lean: <span id="maxLean">0.0°</span></div>
-    </div>
+  float rSum = 0, pSum = 0, axSum = 0, aySum = 0;
+  for (int i = 0; i < 100; i++) {
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(0x3B);
+    Wire.endTransmission(false);
+    Wire.requestFrom(MPU_ADDR, 6, true);
+    int16_t ax = Wire.read() << 8 | Wire.read();
+    int16_t ay = Wire.read() << 8 | Wire.read();
+    int16_t az = Wire.read() << 8 | Wire.read();
+    float fax = ax / 16384.0, fay = ay / 16384.0, faz = az / 16384.0;
+    axSum += fax;
+    aySum += fay;
+    rSum += atan2(fay, faz) * 57.2958;
+    pSum += atan2(-fax, sqrt(fay * fay + faz * faz)) * 57.2958;
+    delay(5);
+  }
+  axOffset = axSum / 100.0;
+  ayOffset = aySum / 100.0;
+  rollOffset = rSum / 100.0;
+  pitchOffset = pSum / 100.0;
+}
 
-    <!-- Meter Kanan: Kelajuan GPS & Pitch Angle -->
-    <div class="gauge-card">
-      <div class="gauge-ring" id="speedRing">
-        <div class="gauge-val" id="speedKmh">0</div>
-        <div class="gauge-sub">KM/H</div>
-      </div>
-      <div><strong>KELAJUAN GPS</strong></div>
-      <div class="gauge-sub">Pitch Angle: <span id="pitchAngle">0.0°</span></div>
-    </div>
-  </div>
+void updateIMU(float dt) {
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x3B);
+  Wire.endTransmission(false);
+  Wire.requestFrom(MPU_ADDR, 14, true);
 
-  <!-- GRID DATA TENGAH -->
-  <div class="grid-data">
-    <div class="data-box">
-      <div class="data-label">Lateral G (latG)</div>
-      <div class="data-value" id="latG">0.00 G</div>
-    </div>
-    <div class="data-box">
-      <div class="data-label">Longitudinal G (lonG)</div>
-      <div class="data-value" id="lonG">0.00 G</div>
-    </div>
-    <div class="data-box">
-      <div class="data-label">Total G-Force</div>
-      <div class="data-value" id="totalG">0.00 G</div>
-    </div>
-    <div class="data-box">
-      <div class="data-label">Koordinat GPS</div>
-      <div class="data-value" id="gpsCoords" style="font-size: 0.95rem;">0.00000, 0.00000</div>
-    </div>
-    <div class="data-box">
-      <div class="data-label">Status Kad SD</div>
-      <div class="data-value" id="sdStatus">TIDAK DIKESAN</div>
-    </div>
-  </div>
+  int16_t ax = Wire.read() << 8 | Wire.read();
+  int16_t ay = Wire.read() << 8 | Wire.read();
+  int16_t az = Wire.read() << 8 | Wire.read();
+  Wire.read(); Wire.read();
+  int16_t gx = Wire.read() << 8 | Wire.read();
+  int16_t gy = Wire.read() << 8 | Wire.read();
+  int16_t gz = Wire.read() << 8 | Wire.read();
 
-  <!-- GRAF BAWAH (G-FORCE) -->
-  <div class="chart-card">
-    <div style="margin-bottom: 8px; font-size: 0.9rem; color: var(--muted);">Graf Masa Nyata: Total G-Force</div>
-    <canvas id="gChart"></canvas>
-  </div>
+  float fax = ax / 16384.0;
+  float fay = ay / 16384.0;
+  float faz = az / 16384.0;
+  float fgx = gx / 131.0;
+  float fgy = gy / 131.0;
 
-  <script>
-    // Konfigurasi UUID BLE (Sila sesuaikan dengan UUID ESP32 anda)
-    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
-    const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+  float accRoll = atan2(fay, faz) * 57.2958 - rollOffset;
+  float accPitch = atan2(-fax, sqrt(fay * fay + faz * faz)) * 57.2958 - pitchOffset;
 
-    let bleDevice = null;
-    let bleCharacteristic = null;
-    let maxLeanValue = 0;
-    let gHistory = new Array(50).fill(0);
+  roll = 0.96 * (roll + fgx * dt) + 0.04 * accRoll;
+  pitch = 0.96 * (pitch + fgy * dt) + 0.04 * accPitch;
 
-    // Muatkan ingatan peranti BLE semasa halaman dibuka (Tiada Auto-Scan)
-    window.addEventListener("DOMContentLoaded", () => {
-      updateSavedDeviceUI();
-      drawChart();
-    });
+  // Komponen G-Force: Lateral (Kiri/Kanan), Longitudinal (Pecutan/Brek), dan Total G
+  latG = fay - ayOffset;
+  lonG = fax - axOffset;
+  totalG = sqrt(fax * fax + fay * fay + faz * faz);
+}
 
-    function updateSavedDeviceUI() {
-      const savedName = localStorage.getItem("ble_device_name");
-      const savedId = localStorage.getItem("ble_device_id");
-      const infoEl = document.getElementById("savedDeviceInfo");
-      if (savedName && savedId) {
-        infoEl.textContent = `Peranti Tersimpan: ${savedName} (${savedId})`;
-      } else {
-        infoEl.textContent = "Peranti Tersimpan: Tiada";
+// ================= WIFI & MQTT HANDLERS =================
+void performWifiScan() {
+  Serial.println("[WIFI] Scanning networks...");
+  sendBleMessage("{"type":"WIFI_SCAN_START"}");
+  int n = WiFi.scanNetworks();
+  
+  JsonDocument doc;
+  doc["type"] = "WIFI_LIST";
+  JsonArray list = doc["networks"].to<JsonArray>();
+
+  int count = min(n, 10);
+  for (int i = 0; i < count; i++) {
+    JsonObject net = list.add<JsonObject>();
+    net["s"] = WiFi.SSID(i);
+    net["r"] = WiFi.RSSI(i);
+    net["e"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+  }
+  String out;
+  serializeJson(doc, out);
+  sendBleMessage(out);
+  WiFi.scanDelete();
+}
+
+void connectToSavedWifi() {
+  if (wifiSSID.length() == 0) return;
+  Serial.println("[WIFI] Connecting to: " + wifiSSID);
+  sendBleMessage("{"type":"WIFI_CONNECTING","ssid":"" + wifiSSID + ""}");
+
+  WiFi.disconnect(true);
+  delay(100);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(wifiSSID.c_str(), wifiPass.c_str());
+
+  unsigned long startAttempt = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - startAttempt < 12000) {
+    delay(250);
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("[WIFI] Connected! IP: " + WiFi.localIP().toString());
+    JsonDocument doc;
+    doc["type"] = "WIFI_CONNECTED";
+    doc["ssid"] = wifiSSID;
+    doc["ip"] = WiFi.localIP().toString();
+    doc["broker"] = mqttBroker;
+    doc["user"] = mqttUser;
+    doc["topic"] = mqttTopic;
+    String out;
+    serializeJson(doc, out);
+    sendBleMessage(out);
+
+    // Putuskan BLE pada bahagian ESP32 juga selepas mesej WIFI_CONNECTED dihantar
+    delay(350);
+    if (deviceConnected && pServer != nullptr) {
+      Serial.println("[BLE] Wi-Fi Connected -> Disconnecting BLE Client");
+      NimBLEDevice::stopAdvertising();
+      for (uint16_t connId : pServer->getPeerDevices()) {
+        pServer->disconnect(connId);
       }
     }
 
-    // 1. Fungsi Scan Manual (Menggantikan Auto-Scan)
-    async function scanAndConnectBLE() {
-      try {
-        document.getElementById("bleStatus").textContent = "BLE: Mengimbas...";
-        
-        // Buka tetingkap pilihan peranti Bluetooth
-        bleDevice = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: [SERVICE_UUID]
-        });
+    if (mqttBroker.length() > 0) {
+      doMqttConnect = true;
+    }
+  } else {
+    Serial.println("[WIFI] Failed to connect");
+    sendBleMessage("{"type":"WIFI_FAILED"}");
+  }
+}
 
-        bleDevice.addEventListener("gattserverdisconnected", onBLEDisconnected);
+void connectToMqtt() {
+  if (WiFi.status() != WL_CONNECTED || mqttBroker.length() == 0) return;
+  
+  espClient.setInsecure();
+  mqttClient.setServer(mqttBroker.c_str(), mqttPort);
 
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+  String clientId = "ESP32C3_MotoGP_" + String(random(0xffff), HEX);
+  Serial.println("[MQTT] Connecting to " + mqttBroker);
 
-        await bleCharacteristic.startNotifications();
-        bleCharacteristic.addEventListener("characteristicvaluechanged", handleSensorData);
+  bool connected = false;
+  if (mqttUser.length() > 0) {
+    connected = mqttClient.connect(clientId.c_str(), mqttUser.c_str(), mqttPass.c_str());
+  } else {
+    connected = mqttClient.connect(clientId.c_str());
+  }
 
-        // Simpan maklumat peranti sebagai ingatan dalam localStorage
-        localStorage.setItem("ble_device_name", bleDevice.name || "Peranti BLE");
-        localStorage.setItem("ble_device_id", bleDevice.id);
-        updateSavedDeviceUI();
+  if (connected) {
+    Serial.println("[MQTT] Connected!");
+    sendBleMessage("{"type":"MQTT_CONNECTED","topic":"" + mqttTopic + ""}");
+  } else {
+    Serial.println("[MQTT] Failed, rc=" + String(mqttClient.state()));
+    sendBleMessage("{"type":"MQTT_FAILED","rc":" + String(mqttClient.state()) + "}");
+  }
+}
 
-        document.getElementById("bleStatus").textContent = `BLE: Connected (${bleDevice.name || "OK"})`;
-        document.getElementById("bleStatus").style.background = "#166534";
-        document.getElementById("btnDisconnect").disabled = false;
-        document.getElementById("btnScan").disabled = true;
+// ================= SETUP =================
+void setup() {
+  Serial.begin(115200);
+  gpsSerial.begin(9600, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
-      } catch (error) {
-        console.error("Ralat BLE:", error);
-        document.getElementById("bleStatus").textContent = "BLE: Gagal / Batal";
+  prefs.begin("telemetry", true);
+  wifiSSID   = prefs.getString("w_ssid", "");
+  wifiPass   = prefs.getString("w_pass", "");
+  mqttBroker = prefs.getString("m_broker", "");
+  mqttPort   = prefs.getInt("m_port", 8883);
+  mqttUser   = prefs.getString("m_user", "");
+  mqttPass   = prefs.getString("m_pass", "");
+  mqttTopic  = prefs.getString("m_topic", "telemetry_ride");
+  prefs.end();
+
+  if (SD.begin(SD_CS_PIN)) {
+    sdReady = true;
+    File f = SD.open(logFileName, FILE_APPEND);
+    if (f) {
+      f.println("time_ms,roll,pitch,latG,lonG,totalG,speed_kmh,lat,lng,sats");
+      f.close();
+    }
+  }
+  initMPU();
+
+  NimBLEDevice::init("MotoGP_Telemetry_C3");
+  NimBLEDevice::setMTU(512);
+
+  pServer = NimBLEDevice::createServer();
+  pServer->setCallbacks(new ServerCallbacks());
+
+  NimBLEService* pService = pServer->createService(SERVICE_UUID);
+  pTxCharacteristic = pService->createCharacteristic(
+    CHAR_TX_UUID,
+    NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ
+  );
+  pRxCharacteristic = pService->createCharacteristic(
+    CHAR_RX_UUID,
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
+  );
+  pRxCharacteristic->setCallbacks(new RxCallbacks());
+
+  pService->start();
+
+  NimBLEAdvertising* pAdvertising = NimBLEDevice::getAdvertising();
+  pAdvertising->addServiceUUID(SERVICE_UUID);
+  pAdvertising->enableScanResponse(true);
+  pAdvertising->start();
+
+  Serial.println("[SYSTEM] Ready! Default Mode: BLE Advertising (MotoGP_Telemetry_C3)");
+
+  if (wifiSSID.length() > 0) {
+    doWifiConnect = true;
+  }
+
+  lastLoopTime = millis();
+}
+
+// ================= MAIN LOOP =================
+void loop() {
+  unsigned long now = millis();
+  float dt = (now - lastLoopTime) / 1000.0;
+  lastLoopTime = now;
+
+  while (gpsSerial.available() > 0) {
+    gps.encode(gpsSerial.read());
+  }
+
+  updateIMU(dt);
+
+  if (doWifiScan) {
+    doWifiScan = false;
+    performWifiScan();
+  }
+  if (doWifiConnect) {
+    doWifiConnect = false;
+    connectToSavedWifi();
+  }
+  if (doMqttConnect) {
+    doMqttConnect = false;
+    connectToMqtt();
+  }
+
+  if (WiFi.status() == WL_CONNECTED && mqttClient.connected()) {
+    mqttClient.loop();
+  }
+
+  if (now - lastTelemetryTime >= 100) {
+    lastTelemetryTime = now;
+
+    float spd = gps.speed.isValid() ? gps.speed.kmph() : 0.0;
+    double lat = gps.location.isValid() ? gps.location.lat() : 0.0;
+    double lng = gps.location.isValid() ? gps.location.lng() : 0.0;
+    int sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
+
+    JsonDocument doc;
+    doc["type"] = "DATA";
+    doc["lean"] = round(roll * 10.0) / 10.0;
+    doc["pitch"] = round(pitch * 10.0) / 10.0;
+    doc["latG"] = round(latG * 100.0) / 100.0;
+    doc["lonG"] = round(lonG * 100.0) / 100.0;
+    doc["totalG"] = round(totalG * 100.0) / 100.0;
+    doc["speed_kmh"] = round(spd * 10.0) / 10.0;
+    doc["lat"] = lat;
+    doc["lng"] = lng;
+    doc["sats"] = sats;
+    doc["sd"] = sdReady;
+    doc["wifi"] = (WiFi.status() == WL_CONNECTED);
+    doc["mqtt"] = mqttClient.connected();
+
+    String jsonStr;
+    serializeJson(doc, jsonStr);
+
+    if (deviceConnected) {
+      sendBleMessage(jsonStr);
+    }
+
+    if (WiFi.status() == WL_CONNECTED && mqttClient.connected()) {
+      mqttClient.publish(mqttTopic.c_str(), jsonStr.c_str());
+    }
+
+    if (sdReady) {
+      File f = SD.open(logFileName, FILE_APPEND);
+      if (f) {
+        f.printf("%lu,%.1f,%.1f,%.2f,%.2f,%.2f,%.1f,%.6f,%.6f,%d
+",
+                 now, roll, pitch, latG, lonG, totalG, spd, lat, lng, sats);
+        f.close();
       }
     }
-
-    // 2. Fungsi Butang Disconnect Manual untuk tukar telefon lain
-    function disconnectBLE() {
-      if (bleDevice && bleDevice.gatt.connected) {
-        bleDevice.gatt.disconnect();
-      }
-      // Padam ingatan peranti jika pengguna mahu tukar ke telefon/peranti lain
-      localStorage.removeItem("ble_device_name");
-      localStorage.removeItem("ble_device_id");
-      updateSavedDeviceUI();
-      onBLEDisconnected();
-    }
-
-    function onBLEDisconnected() {
-      document.getElementById("bleStatus").textContent = "BLE: Terputus";
-      document.getElementById("bleStatus").style.background = "#334155";
-      document.getElementById("btnDisconnect").disabled = true;
-      document.getElementById("btnScan").disabled = false;
-    }
-
-    // 3. Terima & Proses Data Sensor (JSON dari ESP32)
-    function handleSensorData(event) {
-      const decoder = new TextDecoder("utf-8");
-      const rawText = decoder.decode(event.target.value);
-
-      try {
-        const data = JSON.parse(rawText);
-
-        // Kekalkan logik: Putuskan BLE secara automatik selepas WiFi berjaya Connected
-        if (data.wifi_connected === true) {
-          document.getElementById("wifiStatus").textContent = "WiFi: Connected";
-          document.getElementById("wifiStatus").style.background = "#166534";
-          if (bleDevice && bleDevice.gatt.connected) {
-            console.log("WiFi berjaya disambung. Memutuskan BLE secara automatik...");
-            bleDevice.gatt.disconnect();
-          }
-        }
-
-        // Meter Kiri: Lean Angle & Max Lean
-        const lean = parseFloat(data.lean || 0);
-        const absLean = Math.abs(lean);
-        if (absLean > maxLeanValue) maxLeanValue = absLean;
-
-        document.getElementById("leanAngle").textContent = `${absLean.toFixed(1)}°`;
-        document.getElementById("leanDir").textContent = lean < -1 ? "KIRI" : (lean > 1 ? "KANAN" : "TEGAK");
-        document.getElementById("maxLean").textContent = `${maxLeanValue.toFixed(1)}°`;
-
-        // Meter Kanan: Kelajuan GPS & Pitch Angle
-        const speed = parseFloat(data.speed_kmh || 0);
-        const pitch = parseFloat(data.pitch || 0);
-        document.getElementById("speedKmh").textContent = Math.round(speed);
-        document.getElementById("pitchAngle").textContent = `${pitch.toFixed(1)}°`;
-
-        // Grid Data Tengah: G-Force, GPS, Kad SD
-        const latG = parseFloat(data.latG || 0);
-        const lonG = parseFloat(data.lonG || 0);
-        const totalG = parseFloat(data.totalG || 0);
-
-        document.getElementById("latG").textContent = `${latG.toFixed(2)} G`;
-        document.getElementById("lonG").textContent = `${lonG.toFixed(2)} G`;
-        document.getElementById("totalG").textContent = `${totalG.toFixed(2)} G`;
-
-        if (data.lat !== undefined && data.lng !== undefined) {
-          document.getElementById("gpsCoords").textContent = `${Number(data.lat).toFixed(5)}, ${Number(data.lng).toFixed(5)}`;
-        }
-
-        const sdEl = document.getElementById("sdStatus");
-        sdEl.textContent = data.sd_ok ? "AKTIF (OK)" : "RALAT / TIADA";
-        sdEl.style.color = data.sd_ok ? "#22c55e" : "#ef4444";
-
-        // Kemaskini Graf Bawah
-        gHistory.push(totalG);
-        gHistory.shift();
-        drawChart();
-
-      } catch (e) {
-        console.warn("Format data tidak sah:", rawText);
-      }
-    }
-
-    function drawChart() {
-      const canvas = document.getElementById("gChart");
-      const ctx = canvas.getContext("2d");
-      const w = canvas.width = canvas.offsetWidth;
-      const h = canvas.height = 160;
-
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-
-      const step = w / (gHistory.length - 1);
-      gHistory.forEach((val, idx) => {
-        const x = idx * step;
-        const clamped = Math.min(Math.max(val, 0), 3); // Skala maksimum 3G
-        const y = h - (clamped / 3) * (h - 20) - 10;
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    }
-  </script>
-</body>
-</html>
+  }
+}
