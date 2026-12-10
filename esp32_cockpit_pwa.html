@@ -1106,7 +1106,7 @@
       } catch (e) {}
     })();
 
-    // ================= GAUGES & TELEMETRY RENDERER (ALIGNED WITH index.txt) =================
+    // ================= GAUGES & TELEMETRY RENDERER (EXACT SEMI-CIRCLE TRACK) =================
     function applyLocalTareCalibration() {
       leanZeroOffset = lastRawLean;
       pitchZeroOffset = lastRawPitch;
@@ -1131,6 +1131,29 @@
       if (!Number.isFinite(raw)) return 0;
       lastRawPitch = raw;
       return raw - pitchZeroOffset;
+    }
+
+    // Sudut kompas SVG: 0° = atas (12 o'clock), -90° = kiri (9 o'clock / M 30 140), +90° = kanan (3 o'clock / 230 140)
+    function polarToCartesian(cx, cy, r, angleDeg) {
+      const rad = (angleDeg - 90) * Math.PI / 180.0;
+      return {
+        x: Number((cx + (r * Math.cos(rad))).toFixed(3)),
+        y: Number((cy + (r * Math.sin(rad))).toFixed(3))
+      };
+    }
+
+    // Lukis lengkungan mengikut arah jam (sweep-flag = 1) dari startAngle ke endAngle
+    function describeSemiArc(cx, cy, r, startAngle, endAngle) {
+      const s = Math.max(-90, Math.min(90, startAngle));
+      const e = Math.max(-90, Math.min(90, endAngle));
+      if (Math.abs(e - s) < 0.05) {
+        const pt = polarToCartesian(cx, cy, r, s);
+        return `M ${pt.x} ${pt.y} A ${r} ${r} 0 0 1 ${pt.x} ${pt.y}`;
+      }
+      const startPt = polarToCartesian(cx, cy, r, s);
+      const endPt = polarToCartesian(cx, cy, r, e);
+      const largeArcFlag = Math.abs(e - s) > 180 ? "1" : "0";
+      return `M ${startPt.x} ${startPt.y} A ${r} ${r} 0 ${largeArcFlag} 1 ${endPt.x} ${endPt.y}`;
     }
 
     function updatePitchGaugeAndBars(pitchDeg) {
@@ -1158,28 +1181,16 @@
       document.getElementById("pitchAccelBar").style.height = `${accelPct}%`;
       document.getElementById("pitchAccelPct").textContent = `${accelPct}%`;
 
-      // Pitch arc starting from top center (0 deg) and moving down-left for +Pitch or down-right for -Pitch
+      // Trek semi bulatan sama (cx=130, cy=140, r=100, julat -90° kiri ke +90° kanan, 0° di tengah atas)
+      // +PITCH (positif) bergerak ke kiri (-90°), -PITCH (negatif) bergerak ke kanan (+90°)
       const pitchArcEl = document.getElementById("speedArc");
       const pitchAngleSvg = -(clampedPitch / maxPitch) * 90;
-      if (pitchAngleSvg >= 0) {
-        pitchArcEl.setAttribute("d", describeArc(130, 140, 100, 0, pitchAngleSvg));
+      if (pitchAngleSvg < 0) {
+        pitchArcEl.setAttribute("d", describeSemiArc(130, 140, 100, pitchAngleSvg, 0));
       } else {
-        pitchArcEl.setAttribute("d", describeArc(130, 140, 100, pitchAngleSvg, 0));
+        pitchArcEl.setAttribute("d", describeSemiArc(130, 140, 100, 0, pitchAngleSvg));
       }
       pitchArcEl.setAttribute("stroke", safePitch > 0 ? "#ff2a55" : (safePitch < 0 ? "#00e676" : "#ff2a55"));
-    }
-
-    function polarToCartesian(cx, cy, r, angleDeg) {
-      const rad = (angleDeg - 90) * Math.PI / 180.0;
-      return { x: cx + (r * Math.cos(rad)), y: cy + (r * Math.sin(rad)) };
-    }
-
-    function describeArc(cx, cy, r, startAngle, endAngle) {
-      const start = polarToCartesian(cx, cy, r, endAngle);
-      const end = polarToCartesian(cx, cy, r, startAngle);
-      const largeArcFlag = Math.abs(endAngle - startAngle) <= 180 ? "0" : "1";
-      const sweepFlag = endAngle >= startAngle ? "1" : "0";
-      return ["M", start.x, start.y, "A", r, r, 0, largeArcFlag, sweepFlag, end.x, end.y].join(" ");
     }
 
     function updateTelemetryDashboard(d) {
@@ -1202,13 +1213,13 @@
       dot.style.background = "#00e676";
       dot.style.boxShadow = "0 0 10px #00e676";
 
-      // Lean Gauge (-90 to +90 deg)
+      // Lean Gauge (-90 kiri ke +90 kanan, 0 di tengah atas, tepat mengikut semi bulatan r=100)
       const leanAngleSvg = (lean / TELEMETRY_CONFIG.leanMaxDeg) * 90;
       const leanArcEl = document.getElementById("leanArc");
-      if (leanAngleSvg >= 0) {
-        leanArcEl.setAttribute("d", describeArc(130, 140, 100, 0, leanAngleSvg));
+      if (leanAngleSvg < 0) {
+        leanArcEl.setAttribute("d", describeSemiArc(130, 140, 100, leanAngleSvg, 0));
       } else {
-        leanArcEl.setAttribute("d", describeArc(130, 140, 100, leanAngleSvg, 0));
+        leanArcEl.setAttribute("d", describeSemiArc(130, 140, 100, 0, leanAngleSvg));
       }
       leanArcEl.setAttribute("stroke", absLean >= TELEMETRY_CONFIG.leanRedThresholdDeg ? "#ff2a55" : "#00f0ff");
 
@@ -1238,7 +1249,7 @@
         document.getElementById("maxLeanR").textContent = `${maxLeanRight.toFixed(1)}°`;
       }
 
-      // Speed & Pitch Gauge (arc driven by pitch from top center: +Pitch down-left, -Pitch down-right)
+      // Speed & Pitch Gauge
       document.getElementById("speedValText").textContent = speed.toFixed(1);
 
       if (speed > topSpeed) {
