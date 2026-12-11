@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MotoGP Telemetry Cockpit Pro</title>
+  <title>Riding Telemetry Cockpit Pro</title>
   <meta name="theme-color" content="#070a0f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -189,6 +189,28 @@
       font-size: 11px;
       color: var(--text-dim);
     }
+    .firmware-action-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .firmware-product-credit {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      letter-spacing: 0.4px;
+      text-align: right;
+    }
+    @media (max-width: 640px) {
+      .firmware-action-col {
+        width: 100%;
+        align-items: stretch;
+      }
+      .firmware-product-credit {
+        text-align: left;
+      }
+    }
 
     /* MODALS */
     .modal-backdrop {
@@ -292,7 +314,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-dot" id="liveDot"></div>
-      <h1>MOTOGP <span>TELEMETRY</span></h1>
+      <h1>RIDING <span>TELEMETRY</span></h1>
     </div>
 
     <div class="status-group">
@@ -434,11 +456,12 @@
       <div>
         <div class="fw-meta-label">METADATA</div>
         <div class="fw-meta-value" id="firmwareVersionDisplay">FIRMWARE VERSION : 26.0.1</div>
-        <div class="fw-meta-sub" id="firmwareSourceHint">Sumber versi: Default / Menunggu sync ESP32</div>
+        <div class="fw-meta-sub" id="firmwareSourceHint">Version source : Synced directly from ESP32 (Waiting for ESP32 sync)</div>
       </div>
 
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <div class="firmware-action-col">
         <button class="btn btn-amber" id="btnUploadFirmware" onclick="openUploadFirmwareModal()">⬆️ UPLOAD FIRMWARE</button>
+        <div class="firmware-product-credit">PRODUCT BY Dronz Studio &amp; IT Generation Enterprise</div>
       </div>
     </section>
 
@@ -452,7 +475,7 @@
         <button class="close-btn" onclick="closeBlePermissionModal()">&times;</button>
       </div>
       <p style="font-size:13px; color:var(--text-main); line-height:1.5; margin-bottom:10px;">
-        Aplikasi <b>MotoGP Telemetry</b> memohon kebenaran untuk mengakses sistem <b>Bluetooth</b> (dan <b>Lokasi/GPS</b> jika diminta oleh sistem Android) pada telefon anda bagi mengimbas serta menyambung ke peranti <b>ESP32</b>.
+        Aplikasi <b>Riding Telemetry</b> memohon kebenaran untuk mengakses sistem <b>Bluetooth</b> (dan <b>Lokasi/GPS</b> jika diminta oleh sistem Android) pada telefon anda bagi mengimbas serta menyambung ke peranti <b>ESP32</b>.
       </p>
       <p style="font-size:12px; color:var(--text-dim); line-height:1.45; margin-bottom:16px;">
         Selepas menekan butang di bawah, dialog sistem Android akan terbuka untuk memilih peranti Bluetooth berdekatan. Pastikan halaman ini dibuka melalui <b>HTTPS</b> atau <b>localhost</b>.
@@ -695,8 +718,8 @@
       const hintEl = document.getElementById("firmwareSourceHint");
       if (hintEl) {
         hintEl.textContent = fromEsp
-          ? "Sumber versi: Disegerakkan terus dari ESP32"
-          : "Sumber versi: Default / Menunggu sync ESP32";
+          ? "Version source : Synced directly from ESP32"
+          : "Version source : Synced directly from ESP32 (Waiting for ESP32 sync)";
       }
     }
 
@@ -721,7 +744,7 @@
       ctx.font = `bold ${Math.round(size * 0.28)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('GP', size / 2, size / 2 + Math.round(size * 0.02));
+      ctx.fillText('RT', size / 2, size / 2 + Math.round(size * 0.02));
       return c.toDataURL('image/png');
     }
 
@@ -751,9 +774,9 @@
 
       const startUrl = window.location.href.split('#')[0];
       const manifest = {
-        name: "MotoGP Telemetry Cockpit Pro",
-        short_name: "MotoGP Telemetry",
-        description: "Aplikasi Telemetri MotoGP ESP32 BLE & EMQX MQTT",
+        name: "Riding Telemetry Cockpit Pro",
+        short_name: "Riding Telemetry",
+        description: "Aplikasi Riding Telemetry ESP32 BLE & EMQX MQTT",
         start_url: startUrl,
         scope: "./",
         display: "standalone",
@@ -800,7 +823,7 @@
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       refreshInstallButtonVisibility();
-      showToast("✅ MotoGP Telemetry berjaya dipasang sebagai aplikasi Android!", "#00e676");
+      showToast("✅ Riding Telemetry berjaya dipasang sebagai aplikasi Android!", "#00e676");
     });
 
     async function triggerAndroidInstall() {
