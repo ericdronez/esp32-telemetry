@@ -37,27 +37,10 @@
         .right-column { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 
         /* Top 4 Telemetry Charts */
-.chart-card {
-    background: var(--panel-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 6px 8px;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-}
-.chart-canvas {
-    width: 100%;
-    height: 100%;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: block;
-    background: #0d1014;
-    border-radius: 3px;
-}
+        .charts-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; height: 115px; flex-shrink: 0; }
+        .chart-card { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; }
+        .chart-header { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 4px; }
+        .chart-canvas { width: 100%; flex: 1; background: #0d1014; border-radius: 3px; }
 
         /* Visual Analysis with Enlarged MotoGP Lean Angle Gauge */
         .visual-analysis-box {
@@ -574,43 +557,22 @@
             else renderMap();
         }
 
-function drawSparkline(id, arr, color, minV, maxV) {
+        function drawSparkline(id, arr, color, minV, maxV) {
             const c = document.getElementById(id);
             if (!c) return;
             const ctx = c.getContext('2d');
-            const w = c.clientWidth || 150;
-            const h = c.clientHeight || 70;
-            c.width = w;
-            c.height = h;
-
-            ctx.clearRect(0, 0, w, h);
-            ctx.strokeStyle = '#1f242c';
-            ctx.lineWidth = 1;
-            [0.25, 0.5, 0.75].forEach(r => {
-                ctx.beginPath();
-                ctx.moveTo(0, h * r);
-                ctx.lineTo(w, h * r);
-                ctx.stroke();
-            });
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(0, 0, w, h);
-            ctx.clip();
-
-            ctx.beginPath();
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 1.8;
-            const denom = (maxV - minV) || 1;
-            arr.forEach((rawV, i) => {
-                const v = Math.max(minV, Math.min(maxV, Number(rawV) || 0));
-                const x = arr.length > 1 ? (i / (arr.length - 1)) * w : 0;
-                const y = Math.max(0, Math.min(h, h - ((v - minV) / denom) * h));
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+            c.width = c.clientWidth || 150;
+            c.height = c.clientHeight || 70;
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.strokeStyle = '#1f242c'; ctx.lineWidth = 1;
+            [0.25, 0.5, 0.75].forEach(r => { ctx.beginPath(); ctx.moveTo(0, c.height * r); ctx.lineTo(c.width, c.height * r); ctx.stroke(); });
+            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+            arr.forEach((v, i) => {
+                const x = (i / (arr.length - 1)) * c.width;
+                const y = c.height - ((v - minV) / (maxV - minV)) * c.height;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
             });
             ctx.stroke();
-            ctx.restore();
         }
 
         function renderPassiveCanvas() {
