@@ -537,11 +537,101 @@
             drawSparkline('chartBrake', histBrake, '#ff3b30', 0, 100);
             drawSparkline('chartG', histG, '#ffcc00', -1.5, 1.5);
 
+        function processTelemetry(data) {
+            if (data.up_kbps !== undefined) document.getElementById('txSpeed').innerText = parseFloat(data.up_kbps).toFixed(2) + ' KB/s';
+            if (data.sd !== undefined) {
+                const sdEl = document.getElementById('sdStatus');
+                sdEl.innerText = data.sd ? 'READY' : 'NO CARD';
+                sdEl.style.color = data.sd ? '#34c759' : '#ff3b30';
+            }
+
+            // Penyelarasan JSON ESP32: lean ikut roll/lean, pitch ikut pitch, speed_kmh, totalG
+            const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+            const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
+            const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+            const latG = parseFloat(data.latG ?? 0) || 0;
+            const lonG = parseFloat(data.lonG ?? 0) || 0;
+            const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
+            const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
+
+            updateMotoGPGauge(lean, speed);
+            updateGyroLevel(Math.abs(lean));
+
+            document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
+            document.getElementById('vaGforce').innerText = gforce.toFixed(2) + 'G';
+            document.getElementById('lblChartSpeed').innerText = speed.toFixed(1);
+            document.getElementById('lblChartG').innerText = gforce.toFixed(2) + 'G';
+
+            if (lean < 0 && Math.abs(lean) > maxLeftLean) {
+                maxLeftLean = Math.abs(lean);
+                document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
+                document.getElementById('maxLeftText').innerText = maxLeftLean.toFixed(1) + '°';
+            } else if (lean > 0 && lean > maxRightLean) {
+                maxRightLean = lean;
+                document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
+                document.getElementById('maxRightText').innerText = maxRightLean.toFixed(1) + '°';
+            }
+
+            let brakePct = 0, throttlePct = 0;
+            if (pitch > 0) brakePct = Math.min(100, Math.round((pitch / maxPitch) * 100));
+            else if (pitch < 0) throttlePct = Math.min(100, Math.round((Math.abs(pitch) / maxPitch) * 100));
+
+            document.getElementById('barBrake').style.width = brakePct + '%';
+            document.getElementById('txtBrake').innerText = brakePct + '%';
+            document.getElementById('lblChartBrake').innerText = brakePct + '%';
+            document.getElementById('barThrottle').style.width = throttlePct + '%';
+            document.getElementById('txtThrottle').innerText = throttlePct + '%';
+            document.getElementById('lblChartThrottle').innerText = throttlePct + '%';
+
+            histSpeed.push(speed); histSpeed.shift();
+            histThrottle.push(throttlePct); histThrottle.shift();
+            histBrake.push(brakePct); histBrake.shift();
+            histG.push(gforce); histG.shift();
+            drawSparkline('chartSpeed', histSpeed, '#00d2ff', 0, 200);
+            drawSparkline('chartThrottle', histThrottle, '#34c759', 0, 100);
+            drawSparkline('chartBrake', histBrake, '#ff3b30', 0, 100);
+            drawSparkline('chartG', histG, '#ffcc00', -1.5, 1.5);
+
+            // ================= KEDUDUKAN TEPAT UNTUK BLOK GPS =================
             const rawLat = parseFloat(data.lat);
             const rawLng = parseFloat(data.lng ?? data.lon);
+            const sats = parseInt(data.sats ?? 0, 10) || 0;
             const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
             const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
             lastGpsValid = isGpsValid;
+
+            const badge = document.getElementById('gpsStatusBadge');
+            if (isGpsValid) {
+                badge.innerText = `🟢 GPS FIX (${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}) • ${sats} Sats`;
+                badge.style.color = '#34c759';
+
+                const idx = gpsHistory.length;
+                gpsHistory.push({ lat: rawLat, lng: rawLng, speed, pitch, lean, gforce });
+                document.getElementById('pointCount').innerText = gpsHistory.length;
+
+                if (speed > records.topSpeed.val) {
+                    records.topSpeed = { val: speed, lat: rawLat, lng: rawLng, idx };
+                    document.getElementById('hudTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                    document.getElementById('sideTopSpeed').innerText = speed.toFixed(1) + ' km/h';
+                }
+                if (pitch > 0 && pitch > records.maxBrake.val) {
+                    records.maxBrake = { val: pitch, lat: rawLat, lng: rawLng, idx };
+                    document.getElementById('hudMaxBrake').innerText = '+' + pitch.toFixed(1) + '°';
+                }
+                if (pitch < 0 && Math.abs(pitch) > records.maxThrottle.val) {
+                    records.maxThrottle = { val: Math.abs(pitch), lat: rawLat, lng: rawLng, idx };
+                    document.getElementById('hudMaxThrottle').innerText = '-' + Math.abs(pitch).toFixed(1) + '°';
+                }
+            } else {
+                badge.innerText = `🟡 GPS: No Satellite Fix (${sats} Sats)`;
+                badge.style.color = '#ffcc00';
+            }
+
+            if (activeMode === 'passive') renderPassiveCanvas();
+            else renderMap();
+        }
+
+            
 
             const badge = document.getElementById('gpsStatusBadge');
             if (isGpsValid) {
@@ -806,6 +896,8 @@ function drawSparkline(id, arr, color, minV, maxV) {
             if (activeMode === 'passive') renderPassiveCanvas();
             else if (leafletMap) leafletMap.invalidateSize();
         });
+
+        
     </script>
 </body>
 </html>
