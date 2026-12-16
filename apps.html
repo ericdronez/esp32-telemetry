@@ -8,9 +8,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     :root {
       --bg-dark: #070a0f;
@@ -28,7 +28,6 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
     body { background: var(--bg-dark); color: var(--text-main); min-height: 100vh; overflow-x: hidden; padding-bottom: 24px; }
 
-    /* HEADER */
     .topbar {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       padding: 12px 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
@@ -59,38 +58,20 @@
     .btn-red { background: rgba(255, 42, 85, 0.15); border-color: var(--accent-red); color: var(--accent-red); }
     .btn-green { background: rgba(0, 230, 118, 0.15); border-color: var(--accent-green); color: var(--accent-green); }
     .btn-amber { background: rgba(255, 171, 0, 0.15); border-color: var(--accent-amber); color: var(--accent-amber); }
-
-    /* MAIN GRID */
     .container { max-width: 1200px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
-
     .substat-label { color: var(--text-dim); font-size: 10px; text-transform: uppercase; }
     .substat-val { font-size: 15px; font-weight: 800; color: var(--text-main); margin-top: 2px; }
 
-    /* VISUAL ANALYSIS: LEAN ANGLE & PITCH */
     .visual-analysis-box {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-      position: relative;
-      display: grid;
-      grid-template-columns: 205px 210px 1fr;
-      align-items: center;
-      gap: 18px;
-      min-height: 182px;
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px 18px; position: relative; display: grid;
+      grid-template-columns: 205px 210px 1fr; align-items: center; gap: 18px; min-height: 182px;
     }
     @media (max-width: 820px) {
-      .visual-analysis-box {
-        grid-template-columns: 1fr;
-        justify-items: center;
-      }
+      .visual-analysis-box { grid-template-columns: 1fr; justify-items: center; }
       .pitch-stats-box {
-        width: 100%;
-        border-left: none !important;
-        border-right: none !important;
-        border-top: 1px solid var(--border);
-        border-bottom: 1px solid var(--border);
-        padding: 10px 0 !important;
+        width: 100%; border-left: none !important; border-right: none !important;
+        border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 10px 0 !important;
       }
       .bars-wrapper { width: 100%; }
     }
@@ -116,201 +97,69 @@
     .fill-brake { height: 100%; width: 0%; background: var(--accent-red); transition: width 0.08s linear; }
     .fill-throttle { height: 100%; width: 0%; background: var(--accent-green); transition: width 0.08s linear; }
 
-    /* SENSOR METRICS GRID */
     .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     @media (max-width: 768px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
-    .metric-card {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
-    }
+    .metric-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
     .metric-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
     .metric-value { font-size: 24px; font-weight: 800; margin-top: 6px; color: var(--accent-cyan); }
     .metric-unit { font-size: 12px; color: var(--text-dim); margin-left: 3px; }
 
-    /* WAVEFORM & MAP ROW */
     .visual-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 850px) { .visual-row { grid-template-columns: 1fr; } }
-
-    .panel-box {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
-      display: flex; flex-direction: column;
-    }
+    .panel-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; }
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .panel-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); }
     #waveCanvas { width: 100%; height: 220px; background: #090d14; border-radius: 8px; border: 1px solid var(--border); }
     #map { width: 100%; height: 220px; border-radius: 8px; border: 1px solid var(--border); z-index: 1; }
-    .carto-key-box {
-      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    }
-    .carto-key-box label {
-      font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase;
-    }
-    .carto-key-input {
-      flex: 1; min-width: 180px; padding: 6px 10px; border-radius: 6px;
-      border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-main); font-size: 12px;
-    }
+    .carto-key-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .carto-key-box label { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; }
+    .carto-key-input { flex: 1; min-width: 180px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-main); font-size: 12px; }
 
-    /* LAP TIMER */
-    .lap-bar {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-    }
+    .lap-bar { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
     .lap-time { font-size: 26px; font-weight: 900; font-family: monospace; color: var(--accent-green); }
 
-    /* BOTTOM FIRMWARE METADATA & UPLOAD BOX */
-    .firmware-meta-box {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-    }
-    .fw-meta-label {
-      font-size: 11px;
-      color: var(--text-dim);
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      font-weight: 700;
-    }
-    .fw-meta-value {
-      margin-top: 4px;
-      font-size: 16px;
-      font-weight: 900;
-      color: var(--accent-cyan);
-      letter-spacing: 0.6px;
-      font-family: 'Consolas', monospace;
-    }
-    .fw-meta-sub {
-      margin-top: 3px;
-      font-size: 11px;
-      color: var(--text-dim);
-    }
-    .firmware-action-col {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-    }
-    .firmware-product-credit {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text-dim);
-      letter-spacing: 0.4px;
-      text-align: right;
-    }
+    .firmware-meta-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; }
+    .fw-meta-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+    .fw-meta-value { margin-top: 4px; font-size: 16px; font-weight: 900; color: var(--accent-cyan); letter-spacing: 0.6px; font-family: 'Consolas', monospace; }
+    .fw-meta-sub { margin-top: 3px; font-size: 11px; color: var(--text-dim); }
+    .firmware-action-col { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .firmware-product-credit { font-size: 11px; font-weight: 700; color: var(--text-dim); letter-spacing: 0.4px; text-align: right; }
     @media (max-width: 640px) {
-      .firmware-action-col {
-        width: 100%;
-        align-items: stretch;
-      }
-      .firmware-product-credit {
-        text-align: left;
-      }
+      .firmware-action-col { width: 100%; align-items: stretch; }
+      .firmware-product-credit { text-align: left; }
     }
 
-    /* MODALS */
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(4px);
-      display: none; justify-content: center; align-items: center; z-index: 2000; padding: 16px;
-    }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(4px); display: none; justify-content: center; align-items: center; z-index: 2000; padding: 16px; }
     .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
-      width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; padding: 18px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
-    }
+    .modal { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,0.7); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
     .modal-header h3 { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent-cyan); }
     .close-btn { background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; }
 
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 4px; text-transform: uppercase; }
-    .form-control {
-      width: 100%; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--border);
-      background: var(--bg-dark); color: var(--text-main); font-size: 13px;
-    }
+    .form-control { width: 100%; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-main); font-size: 13px; }
 
-    /* UPDATING PROGRESS BAR & WARNING BOX */
-    .update-progress-track {
-      width: 100%;
-      height: 22px;
-      background: #090d14;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      margin: 12px 0 8px 0;
-    }
-    .update-progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
-      transition: width 0.15s ease;
-    }
-    .update-warning-box {
-      background: rgba(255, 171, 0, 0.14);
-      border: 1px solid var(--accent-amber);
-      color: var(--accent-amber);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 12px;
-      font-weight: 800;
-      text-align: center;
-      margin-top: 8px;
-    }
+    .update-progress-track { width: 100%; height: 22px; background: #090d14; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 12px 0 8px 0; }
+    .update-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green)); transition: width 0.15s ease; }
+    .update-warning-box { background: rgba(255, 171, 0, 0.14); border: 1px solid var(--accent-amber); color: var(--accent-amber); border-radius: 8px; padding: 10px 12px; font-size: 12px; font-weight: 800; text-align: center; margin-top: 8px; }
 
-    /* WIFI CONNECTED INDICATOR */
-    .wifi-connected-indicator {
-      display: none;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 8px;
-      background: rgba(0, 230, 118, 0.12);
-      border: 1px solid var(--accent-green);
-      color: var(--accent-green);
-      font-size: 13px;
-      font-weight: 800;
-    }
-    .wifi-connected-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent-green);
-      box-shadow: 0 0 8px var(--accent-green);
-      flex-shrink: 0;
-    }
+    .wifi-connected-indicator { display: none; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px; background: rgba(0, 230, 118, 0.12); border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 13px; font-weight: 800; }
+    .wifi-connected-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); flex-shrink: 0; }
 
-    /* DEVICE / WIFI LIST BOX */
-    .scan-list {
-      border: 1px solid var(--border); border-radius: 8px; background: var(--bg-dark);
-      max-height: 210px; overflow-y: auto; margin-top: 8px;
-    }
-    .scan-item {
-      padding: 11px 12px; border-bottom: 1px solid var(--border); display: flex;
-      justify-content: space-between; align-items: center; cursor: pointer; transition: 0.15s;
-    }
+    .scan-list { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-dark); max-height: 210px; overflow-y: auto; margin-top: 8px; }
+    .scan-item { padding: 11px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.15s; }
     .scan-item:last-child { border-bottom: none; }
     .scan-item:hover { background: rgba(0, 240, 255, 0.1); }
     .scan-item.selected { background: rgba(0, 240, 255, 0.18); border-left: 3px solid var(--accent-cyan); }
     .scan-item-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
     .scan-item-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 
-    /* TOAST */
-    #toast {
-      position: fixed; bottom: 20px; right: 20px; background: var(--bg-card); border-left: 4px solid var(--accent-cyan);
-      color: var(--text-main); padding: 12px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 3000; opacity: 0; pointer-events: none; transition: 0.3s;
-    }
+    #toast { position: fixed; bottom: 20px; right: 20px; background: var(--bg-card); border-left: 4px solid var(--accent-cyan); color: var(--text-main); padding: 12px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 3000; opacity: 0; pointer-events: none; transition: 0.3s; }
     #toast.show { opacity: 1; }
   </style>
 </head>
 <body>
-
-  <!-- TOP HEADER -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-dot" id="liveDot"></div>
@@ -331,14 +180,10 @@
     </div>
   </header>
 
-  <!-- MAIN CONTENT -->
   <main class="container">
-
-    <!-- VISUAL ANALYSIS: LEAN ANGLE & PITCH -->
     <section class="visual-analysis-box">
       <div class="va-tag">Visual Analysis</div>
 
-      <!-- Enlarged MotoGP Style Lean Angle & Speed Gauge -->
       <div class="lean-gauge-wrap">
         <svg id="motogpGauge" width="175" height="162" viewBox="0 0 190 185">
           <circle cx="95" cy="92" r="83" fill="#050709" stroke="#8a96b8" stroke-width="2.5"/>
@@ -394,7 +239,6 @@
       </div>
     </section>
 
-    <!-- SENSOR METRICS GRID -->
     <section class="metrics-grid">
       <div class="metric-card">
         <div class="metric-label">LATERAL G (latG)</div>
@@ -410,11 +254,10 @@
       </div>
       <div class="metric-card">
         <div class="metric-label">GPS COORDINATES</div>
-        <div class="metric-value" style="font-size:14px; margin-top:10px;" id="gpsCoordsVal">0.00000, 0.00000</div>
+        <div class="metric-value" style="font-size:14px; margin-top:10px;" id="gpsCoordsVal">NO GPS FIX (0 SATS)</div>
       </div>
     </section>
 
-    <!-- LIVE WAVEFORM & LEAFLET MAP -->
     <section class="visual-row">
       <div class="panel-box">
         <div class="panel-header">
@@ -437,7 +280,6 @@
       </div>
     </section>
 
-    <!-- LAP TIMER -->
     <section class="lap-bar">
       <div>
         <div class="substat-label">LAP TIMER</div>
@@ -451,11 +293,10 @@
       <div id="lapHistory" style="font-size:12px; color:var(--text-dim);">Tiada rekod pusingan</div>
     </section>
 
-    <!-- BOTTOM METADATA & UPLOAD FIRMWARE BOX -->
     <section class="firmware-meta-box" id="firmwareMetadataBox">
       <div>
         <div class="fw-meta-label">METADATA</div>
-        <div class="fw-meta-value" id="firmwareVersionDisplay">FIRMWARE VERSION : 26.0.1</div>
+        <div class="fw-meta-value" id="firmwareVersionDisplay">FIRMWARE VERSION : 26.1.1</div>
         <div class="fw-meta-sub" id="firmwareSourceHint">Version source : Synced directly from ESP32 (Waiting for ESP32 sync)</div>
       </div>
 
@@ -464,10 +305,7 @@
         <div class="firmware-product-credit">PRODUCT BY Dronz Studio &amp; IT Generation Enterprise</div>
       </div>
     </section>
-
   </main>
-
-  <!-- MODAL 0: NOTIFIKASI KEBENARAN AKSES SISTEM BLUETOOTH -->
   <div class="modal-backdrop" id="blePermissionModal">
     <div class="modal">
       <div class="modal-header">
@@ -487,7 +325,6 @@
     </div>
   </div>
 
-  <!-- MODAL 1: BLUETOOTH NEARBY DEVICE SCANNER -->
   <div class="modal-backdrop" id="bleScanModal">
     <div class="modal">
       <div class="modal-header">
@@ -497,16 +334,13 @@
       <p style="font-size:12px; color:var(--text-dim); margin-bottom:10px;">
         Pilih peranti <b>ESP32 (MotoGP_Telemetry_C3)</b> daripada senarai peranti yang dikesan di sekitar telefon anda:
       </p>
-
       <div style="display:flex; gap:8px; margin-bottom:10px;">
         <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="requestBluetoothAccessAndScan()">🔄 IMBAS PERANTI SEKITAR</button>
         <button class="btn" id="btnForgetSavedBle" onclick="forgetSavedBleDevice()" style="display:none;">🗑️ LUPA PERANTI</button>
       </div>
-
       <div id="bleScanStatusText" style="font-size:12px; color:var(--accent-amber); margin-bottom:6px;">
         Menunggu kebenaran & imbasan Bluetooth...
       </div>
-
       <div class="scan-list" id="bleDeviceList">
         <div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">
           Klik "Imbas Peranti Sekitar" untuk mencari ESP32 berdekatan.
@@ -515,7 +349,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2: WIFI SETUP & EMQX MQTT -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <div class="modal-header">
@@ -523,20 +356,17 @@
         <button class="close-btn" onclick="closeSettingsModal()">&times;</button>
       </div>
 
-      <!-- WIFI SECTION -->
       <div style="margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <strong style="font-size:12px; color:var(--accent-cyan);">1. SAMBUNGAN WI-FI ESP32</strong>
           <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
         </div>
 
-        <!-- INDIKATOR WIFI CONNECTED (DIPAPARKAN BILA DAH CONNECTED) -->
         <div id="wifiConnectedIndicator" class="wifi-connected-indicator">
           <span class="wifi-connected-dot"></span>
           <span id="wifiConnectedInfoText">Wifi Connected</span>
         </div>
 
-        <!-- RUANGAN INPUT SSID & PASSWORD (DIHILANGKAN BILA DAH CONNECTED) -->
         <div id="wifiCredentialsForm">
           <div class="form-group">
             <label>Wi-Fi SSID</label>
@@ -550,7 +380,6 @@
         </div>
       </div>
 
-      <!-- MQTT SECTION (BROKER HOST, TLS PORT & WSS PORT DITANAM AUTO) -->
       <div>
         <strong style="font-size:12px; color:var(--accent-cyan); display:block; margin-bottom:8px;">2. EMQX CLOUD MQTT (AUTO BROKER)</strong>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -573,25 +402,21 @@
     </div>
   </div>
 
-  <!-- MODAL 3: POP-UP SENARAI WIFI SEKITAR & MASUKKAN PASSWORD -->
   <div class="modal-backdrop" id="wifiScanPopupModal" style="z-index: 2200;">
     <div class="modal" style="max-width: 420px;">
       <div class="modal-header">
         <h3>📡 SENARAI WI-FI SEKITAR</h3>
         <button class="close-btn" onclick="closeWifiScanPopup()">&times;</button>
       </div>
-
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
         <span id="wifiPopupStatusText" style="font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</span>
         <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="requestEspWifiScan()">🔄 IMBAS SEMULA</button>
       </div>
-
       <div class="scan-list" id="wifiPopupListBox" style="max-height:200px; margin-bottom:12px;">
         <div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">
           Menunggu senarai Wi-Fi daripada ESP32...
         </div>
       </div>
-
       <div id="wifiPopupConnectBox" style="display:none; border-top:1px solid var(--border); padding-top:12px;">
         <div class="form-group">
           <label>Wi-Fi Terpilih (SSID)</label>
@@ -609,19 +434,16 @@
     </div>
   </div>
 
-  <!-- MODAL 4: UPLOAD FIRMWARE & SUBMIT -->
   <div class="modal-backdrop" id="uploadFirmwareModal" style="z-index: 2300;">
     <div class="modal" style="max-width: 450px;">
       <div class="modal-header">
         <h3>⬆️ UPLOAD FIRMWARE</h3>
         <button class="close-btn" id="btnCloseUploadModal" onclick="closeUploadFirmwareModal()">&times;</button>
       </div>
-
       <div class="form-group">
         <label>Pilih Fail Firmware Baru (.bin)</label>
         <input type="file" id="firmwareFileInput" class="form-control" accept=".bin,application/octet-stream" onchange="onFirmwareFileSelected()" />
       </div>
-
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div class="form-group">
           <label>Chunk Size (Bytes)</label>
@@ -640,12 +462,10 @@
           </select>
         </div>
       </div>
-
       <div id="selectedFirmwareInfo" style="font-size:12px; color:var(--text-dim); margin-bottom:12px; line-height:1.45;">
-        Versi Semasa ESP32: <b id="modalCurrentFwVer" style="color:var(--accent-cyan);">26.0.1</b><br/>
+        Versi Semasa ESP32: <b id="modalCurrentFwVer" style="color:var(--accent-cyan);">26.1.1</b><br/>
         Tiada fail dipilih lagi.
       </div>
-
       <div style="display:flex; gap:8px;">
         <button class="btn" id="btnCancelUploadModal" style="flex:1; justify-content:center;" onclick="closeUploadFirmwareModal()">BATAL</button>
         <button class="btn btn-green" id="btnSubmitFirmware" style="flex:1; justify-content:center;" onclick="submitFirmwareUpload()">📤 SUBMIT</button>
@@ -653,48 +473,30 @@
     </div>
   </div>
 
-  <!-- MODAL 5: POP-UP UPDATING PROGRESS -->
   <div class="modal-backdrop" id="updatingProgressModal" style="z-index: 2500;">
     <div class="modal" style="max-width: 420px;">
       <div class="modal-header">
         <h3 id="updatingModalTitle">UPDATING</h3>
       </div>
-
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:700;">
         <span id="updatingStatusText" style="color:var(--accent-cyan);">UPDATING FIRMWARE...</span>
         <span id="updatingPercentText" style="color:var(--accent-green); font-family:'Consolas', monospace; font-size:15px;">0%</span>
       </div>
-
       <div class="update-progress-track">
         <div class="update-progress-fill" id="updatingProgressBar"></div>
       </div>
+---
 
-      <div id="updatingDetailText" style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">
-        Menghantar blok binari ke ESP32...
-      </div>
-
-      <div class="update-warning-box" id="updatingScreenWarning">
-        ⚠️ Don't turn off your screen during updating
-      </div>
-    </div>
-  </div>
-
-  <div id="toast"></div>
-
+### Bahagian 5: JavaScript — Konfigurasi Broker, PWA Android & Pemboleh Ubah Asas
+```html
   <script>
-    // ================= TETAPAN EMQX BROKER YANG DITANAM AUTO =================
     const AUTO_MQTT_HOST = "h38fd106.ala.asia-southeast1.emqxsl.com";
     const AUTO_MQTT_TLS_PORT = 8883;
     const AUTO_MQTT_WSS_PORT = 8084;
     const AUTO_MQTT_WSS_URL = `wss://${AUTO_MQTT_HOST}:${AUTO_MQTT_WSS_PORT}/mqtt`;
 
-    // ================= FIRMWARE VERSION & CUSTOM BINARY OTA STREAM CONFIG =================
-    const DEFAULT_ESP_FIRMWARE_VERSION = "26.0.1";
-    const OTA_STREAM_CONFIG = {
-      defaultChunkBytes: 256,
-      defaultChunkDelayMs: 45,
-      ackTimeoutMs: 6000
-    };
+    const DEFAULT_ESP_FIRMWARE_VERSION = "26.1.1";
+    const OTA_STREAM_CONFIG = { defaultChunkBytes: 256, defaultChunkDelayMs: 45, ackTimeoutMs: 6000 };
 
     let espFirmwareVersion = DEFAULT_ESP_FIRMWARE_VERSION;
     let isFirmwareUpdating = false;
@@ -704,17 +506,10 @@
     function syncFirmwareVersionDisplay(ver, fromEsp = false) {
       const cleanVer = String(ver || DEFAULT_ESP_FIRMWARE_VERSION).trim() || DEFAULT_ESP_FIRMWARE_VERSION;
       espFirmwareVersion = cleanVer;
-
       const mainEl = document.getElementById("firmwareVersionDisplay");
-      if (mainEl) {
-        mainEl.textContent = `FIRMWARE VERSION : ${espFirmwareVersion}`;
-      }
-
+      if (mainEl) mainEl.textContent = `FIRMWARE VERSION : ${espFirmwareVersion}`;
       const modalVerEl = document.getElementById("modalCurrentFwVer");
-      if (modalVerEl) {
-        modalVerEl.textContent = espFirmwareVersion;
-      }
-
+      if (modalVerEl) modalVerEl.textContent = espFirmwareVersion;
       const hintEl = document.getElementById("firmwareSourceHint");
       if (hintEl) {
         hintEl.textContent = fromEsp
@@ -723,23 +518,19 @@
       }
     }
 
-    // ================= PWA DYNAMIC MANIFEST (PNG ICONS), SERVICE WORKER & ANDROID INSTALL =================
     let deferredInstallPrompt = null;
 
     function createPngIconDataUrl(size) {
       const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
+      c.width = size; c.height = size;
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#070a0f';
       ctx.fillRect(0, 0, size, size);
-
       ctx.strokeStyle = '#00f0ff';
       ctx.lineWidth = Math.max(6, Math.round(size * 0.06));
       ctx.beginPath();
       ctx.arc(size / 2, size / 2, size * 0.34, 0, Math.PI * 2);
       ctx.stroke();
-
       ctx.fillStyle = '#ff2a55';
       ctx.font = `bold ${Math.round(size * 0.28)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -759,17 +550,14 @@
 
     function refreshInstallButtonVisibility() {
       const btn = document.getElementById('btnInstallApp');
-      if (!btn) return;
-      btn.style.display = isStandaloneApp() ? 'none' : 'inline-flex';
+      if (btn) btn.style.display = isStandaloneApp() ? 'none' : 'inline-flex';
     }
 
     (function setupAndroidPwa() {
       const icon192 = createPngIconDataUrl(192);
       const icon512 = createPngIconDataUrl(512);
-
       const appleIcon = document.createElement('link');
-      appleIcon.rel = 'apple-touch-icon';
-      appleIcon.href = icon192;
+      appleIcon.rel = 'apple-touch-icon'; appleIcon.href = icon192;
       document.head.appendChild(appleIcon);
 
       const startUrl = window.location.href.split('#')[0];
@@ -777,12 +565,8 @@
         name: "Riding Telemetry Cockpit Pro",
         short_name: "Riding Telemetry",
         description: "Aplikasi Riding Telemetry ESP32 BLE & EMQX MQTT",
-        start_url: startUrl,
-        scope: "./",
-        display: "standalone",
-        orientation: "any",
-        background_color: "#070a0f",
-        theme_color: "#070a0f",
+        start_url: startUrl, scope: "./", display: "standalone", orientation: "any",
+        background_color: "#070a0f", theme_color: "#070a0f",
         icons: [
           { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
           { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" }
@@ -790,23 +574,18 @@
       };
       const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
       const link = document.createElement('link');
-      link.rel = 'manifest';
-      link.href = URL.createObjectURL(blob);
+      link.rel = 'manifest'; link.href = URL.createObjectURL(blob);
       document.head.appendChild(link);
 
       refreshInstallButtonVisibility();
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         const swCode = `
-          self.addEventListener('install', (event) => {
-            self.skipWaiting();
-          });
-          self.addEventListener('activate', (event) => {
-            event.waitUntil(self.clients.claim());
-          });
-          self.addEventListener('fetch', (event) => {
-            if (event.request.method !== 'GET') return;
-            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+          self.addEventListener('install', (e) => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', (e) => {
+            if (e.request.method !== 'GET') return;
+            e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
           });
         `;
         const swBlob = new Blob([swCode], { type: 'application/javascript' });
@@ -830,21 +609,16 @@
       if (deferredInstallPrompt) {
         deferredInstallPrompt.prompt();
         const outcome = await deferredInstallPrompt.userChoice;
-        if (outcome.outcome === 'accepted') {
-          showToast("Memasang aplikasi ke peranti Android...", "#00e676");
-          deferredInstallPrompt = null;
-        }
+        if (outcome.outcome === 'accepted') deferredInstallPrompt = null;
         return;
       }
-
       if (!isChromeAndroid()) {
-        showToast("Untuk install App di Android, buka pautan ini guna Google Chrome (bukan Samsung Internet), lalu pilih 'Add to Home screen' / 'Install app'.", "#ffab00");
+        showToast("Buka pautan ini guna Google Chrome di Android, lalu pilih 'Add to Home screen' / 'Install app'.", "#ffab00");
       } else {
         showToast("Tekan menu Chrome (⋮) di atas kanan > 'Add to Home screen' atau 'Install app'.", "#00f0ff");
       }
     }
 
-    // ================= BLE UUID CONSTANTS =================
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHAR_TX_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     const CHAR_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -853,40 +627,27 @@
     const STORAGE_MQTT_KEY = "motogp_mqtt_cfg";
     const STORAGE_CARTO_KEY = "carto_api_key";
 
-    let bleDevice = null;
-    let bleServer = null;
-    let txChar = null;
-    let rxChar = null;
+    let bleDevice = null, bleServer = null, txChar = null, rxChar = null;
     let discoveredBleMap = new Map();
     let mqttClient = null;
     let pendingBleActionAfterPerm = "OPEN_MODAL";
     let scannedWifiNetworks = [];
 
-    const TELEMETRY_CONFIG = {
-      leanMaxDeg: 90,
-      gMaxRange: 3.0
-    };
-
-    let maxLeftLean = 0;
-    let maxRightLean = 0;
-    let maxGyroLean = 0;
-    let topSpeed = 0;
+    const TELEMETRY_CONFIG = { leanMaxDeg: 90, gMaxRange: 3.0 };
+    let maxLeftLean = 0, maxRightLean = 0, maxGyroLean = 0, topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
 
-    // ================= TOAST HELPER =================
-    function hasActiveConnection() {
+        function hasActiveConnection() {
       const bleConnected = Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
       const mqttConnected = Boolean(mqttClient && mqttClient.connected);
       const wifiPill = document.getElementById("wifiPill");
-      const wifiConnected = Boolean(wifiPill && wifiPill.classList.contains("active"));
-      return bleConnected || mqttConnected || wifiConnected;
+      return bleConnected || mqttConnected || Boolean(wifiPill && wifiPill.classList.contains("active"));
     }
 
     function syncToastVisibilityWithConnection() {
       const t = document.getElementById("toast");
-      if (!t) return;
-      if (!hasActiveConnection()) {
+      if (t && !hasActiveConnection()) {
         clearTimeout(t._timer);
         t.classList.remove("show");
       }
@@ -906,7 +667,6 @@
       t._timer = setTimeout(() => t.classList.remove("show"), 4500);
     }
 
-    // ================= WIFI UI STATE HELPER =================
     function updateWifiConnectionUi(isConnected, ssid = "") {
       const wifiPill = document.getElementById("wifiPill");
       const formEl = document.getElementById("wifiCredentialsForm");
@@ -927,7 +687,6 @@
       }
     }
 
-    // ================= BLUETOOTH SYSTEM PERMISSION NOTIFICATION & SCANNER =================
     function openBlePermissionModal(nextAction = "OPEN_MODAL") {
       pendingBleActionAfterPerm = nextAction;
       document.getElementById("blePermissionModal").classList.add("open");
@@ -941,7 +700,6 @@
       localStorage.setItem(STORAGE_BLE_PERM_KEY, "1");
       closeBlePermissionModal();
       showToast("Kebenaran akses sistem Bluetooth dibenarkan.", "#00e676");
-
       if (pendingBleActionAfterPerm === "SCAN_DIRECT") {
         scanNearbyBluetoothDevices();
       } else {
@@ -955,12 +713,8 @@
       try {
         if (navigator.permissions && navigator.permissions.query) {
           const perm = await navigator.permissions.query({ name: "bluetooth" });
-          if (perm && perm.state === "denied") {
-            return "denied";
-          }
-          if (perm && perm.state === "granted") {
-            return "granted";
-          }
+          if (perm && perm.state === "denied") return "denied";
+          if (perm && perm.state === "granted") return "granted";
         }
       } catch (e) {}
       return localStorage.getItem(STORAGE_BLE_PERM_KEY) === "1" ? "granted" : "prompt";
@@ -968,9 +722,6 @@
 
     async function openBleScannerModal() {
       const permState = await checkSystemBluetoothPermissionStatus();
-      if (permState === "denied") {
-        showToast("Akses Bluetooth disekat oleh telefon. Sila aktifkan di Settings > Apps > Chrome > Permissions.", "#ff2a55");
-      }
       if (permState !== "granted") {
         openBlePermissionModal("OPEN_MODAL");
         return;
@@ -1005,81 +756,35 @@
       const listEl = document.getElementById("bleDeviceList");
       const savedRaw = localStorage.getItem(STORAGE_BLE_KEY);
       const savedObj = savedRaw ? JSON.parse(savedRaw) : null;
-
       document.getElementById("btnForgetSavedBle").style.display = savedObj ? "inline-flex" : "none";
 
       const items = [];
       if (savedObj && !discoveredBleMap.has(savedObj.id)) {
-        items.push({
-          id: savedObj.id,
-          name: savedObj.name || "MotoGP_Telemetry_C3",
-          rssi: null,
-          saved: true,
-          deviceRef: null
-        });
+        items.push({ id: savedObj.id, name: savedObj.name || "MotoGP_Telemetry_C3", rssi: null, saved: true, deviceRef: null });
       }
-
       discoveredBleMap.forEach((entry) => {
-        items.push({
-          id: entry.id,
-          name: entry.name || "Peranti Tanpa Nama",
-          rssi: entry.rssi,
-          saved: savedObj && savedObj.id === entry.id,
-          deviceRef: entry.device
-        });
+        items.push({ id: entry.id, name: entry.name || "Peranti Tanpa Nama", rssi: entry.rssi, saved: savedObj && savedObj.id === entry.id, deviceRef: entry.device });
       });
 
       if (items.length === 0) {
-        listEl.innerHTML = `<div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">Tiada peranti dikesan lagi. Sila pastikan Bluetooth & Lokasi (GPS) telefon diaktifkan.</div>`;
+        listEl.innerHTML = `<div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">Tiada peranti dikesan lagi. Pastikan Bluetooth & Lokasi (GPS) telefon diaktifkan.</div>`;
         return;
       }
 
       listEl.innerHTML = items.map((item) => {
         const isEsp = (item.name || "").toLowerCase().includes("motogp") || (item.name || "").toLowerCase().includes("esp32");
-        const badge = isEsp
-          ? `<span style="color:var(--accent-green); font-size:11px; font-weight:800;">ESP32 TELEMETRY</span>`
-          : `<span style="color:var(--text-dim); font-size:11px;">BLE DEVICE</span>`;
+        const badge = isEsp ? `<span style="color:var(--accent-green); font-size:11px; font-weight:800;">ESP32 TELEMETRY</span>` : `<span style="color:var(--text-dim); font-size:11px;">BLE DEVICE</span>`;
         const rssiText = item.rssi !== null && item.rssi !== undefined ? ` • Isyarat: ${item.rssi} dBm` : (item.saved ? " • Disimpan dalam memori" : "");
-
-        return `
-          <div class="scan-item" onclick="selectAndConnectBle('${item.id}')">
-            <div>
-              <div class="scan-item-title">${item.name} ${item.saved ? "⭐" : ""}</div>
-              <div class="scan-item-sub">ID: ${item.id.slice(0, 14)}...${rssiText}</div>
-            </div>
-            <div>${badge}</div>
-          </div>
-        `;
+        return `<div class="scan-item" onclick="selectAndConnectBle('${item.id}')"><div><div class="scan-item-title">${item.name} ${item.saved ? "⭐" : ""}</div><div class="scan-item-sub">ID: ${item.id.slice(0, 14)}...${rssiText}</div></div><div>${badge}</div></div>`;
       }).join("");
     }
 
     async function scanNearbyBluetoothDevices() {
       const statusEl = document.getElementById("bleScanStatusText");
-      const isSecureContext = window.isSecureContext || location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
-
-      if (!isSecureContext) {
-        statusEl.textContent = "Web Bluetooth memerlukan HTTPS atau localhost (tidak berfungsi pada file:// atau HTTP biasa).";
-        showToast("Sila buka halaman ini melalui HTTPS!", "#ff2a55");
-        return;
-      }
-
       if (!navigator.bluetooth) {
         statusEl.textContent = "Pelayar ini tidak menyokong Web Bluetooth. Sila guna Google Chrome di Android.";
-        showToast("Web Bluetooth tidak disokong!", "#ff2a55");
         return;
       }
-
-      if (navigator.bluetooth.getAvailability) {
-        try {
-          const available = await navigator.bluetooth.getAvailability();
-          if (!available) {
-            statusEl.textContent = "Bluetooth telefon kelihatan tutup atau tidak tersedia. Sila hidupkan Bluetooth & Lokasi (GPS).";
-            showToast("Sila hidupkan Bluetooth pada telefon!", "#ffab00");
-            return;
-          }
-        } catch (e) {}
-      }
-
       statusEl.textContent = "🔍 Membuka pemilih peranti Bluetooth sistem Android...";
       discoveredBleMap.clear();
 
@@ -1087,12 +792,7 @@
         if (navigator.bluetooth.getDevices) {
           const permittedDevices = await navigator.bluetooth.getDevices();
           permittedDevices.forEach((dev) => {
-            discoveredBleMap.set(dev.id, {
-              id: dev.id,
-              name: dev.name || "MotoGP_Telemetry_C3",
-              rssi: null,
-              device: dev
-            });
+            discoveredBleMap.set(dev.id, { id: dev.id, name: dev.name || "MotoGP_Telemetry_C3", rssi: null, device: dev });
           });
           renderBleDeviceList();
         }
@@ -1103,55 +803,30 @@
         });
 
         if (selectedDevice) {
-          discoveredBleMap.set(selectedDevice.id, {
-            id: selectedDevice.id,
-            name: selectedDevice.name || "ESP32_BLE_Device",
-            rssi: null,
-            device: selectedDevice
-          });
+          discoveredBleMap.set(selectedDevice.id, { id: selectedDevice.id, name: selectedDevice.name || "ESP32_BLE_Device", rssi: null, device: selectedDevice });
           renderBleDeviceList();
-          statusEl.textContent = `Peranti "${selectedDevice.name || 'ESP32'}" dipilih. Menyambung...`;
           await connectToBleDeviceObject(selectedDevice);
         }
       } catch (err) {
-        if (err.name === "NotFoundError") {
-          statusEl.textContent = "Dialog Bluetooth ditutup/tiada peranti dipilih. Pastikan Location (GPS) telefon ON, kebenaran Location untuk Chrome/App dibenarkan, dan ESP32 sedang menyiarkan BLE.";
-        } else if (err.name === "NotAllowedError" || err.name === "SecurityError") {
-          localStorage.removeItem(STORAGE_BLE_PERM_KEY);
-          statusEl.textContent = "Akses Bluetooth tidak dibenarkan atau tiada isyarat gerak balas pengguna. Sila tekan 'Imbas Peranti Sekitar' dan benarkan akses.";
-          showToast("Akses Bluetooth tidak dibenarkan!", "#ff2a55");
-        } else {
-          statusEl.textContent = "Ralat imbasan: " + err.message;
-        }
+        statusEl.textContent = "Ralat / dibatalkan: " + err.message;
       }
     }
 
     async function selectAndConnectBle(deviceId) {
-      const statusEl = document.getElementById("bleScanStatusText");
       const entry = discoveredBleMap.get(deviceId);
-
       if (entry && entry.device) {
         await connectToBleDeviceObject(entry.device);
         return;
       }
-
       try {
-        statusEl.textContent = "Menyambung semula ke peranti tersimpan...";
         if (navigator.bluetooth.getDevices) {
           const devs = await navigator.bluetooth.getDevices();
           const matched = devs.find(d => d.id === deviceId);
-          if (matched) {
-            await connectToBleDeviceObject(matched);
-            return;
-          }
+          if (matched) { await connectToBleDeviceObject(matched); return; }
         }
-        const device = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [SERVICE_UUID] }],
-          optionalServices: [SERVICE_UUID]
-        });
+        const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }], optionalServices: [SERVICE_UUID] });
         await connectToBleDeviceObject(device);
       } catch (err) {
-        statusEl.textContent = "Gagal menyambung: " + err.message;
         showToast("Gagal sambung BLE: " + err.message, "#ff2a55");
       }
     }
@@ -1171,67 +846,58 @@
         await txChar.startNotifications();
         txChar.addEventListener("characteristicvaluechanged", handleBleNotification);
 
-        localStorage.setItem(STORAGE_BLE_KEY, JSON.stringify({
-          id: bleDevice.id,
-          name: bleDevice.name || "MotoGP_Telemetry_C3"
-        }));
-
+        localStorage.setItem(STORAGE_BLE_KEY, JSON.stringify({ id: bleDevice.id, name: bleDevice.name || "MotoGP_Telemetry_C3" }));
         updateBleUiState(true, bleDevice.name || "ESP32");
         closeBleScannerModal();
         showToast("✅ Berjaya disambung ke " + (bleDevice.name || "ESP32"), "#00e676");
-
         setTimeout(() => sendBleCmd({ cmd: "GET_STATUS" }), 400);
       } catch (err) {
         statusEl.textContent = "Gagal sambung GATT: " + err.message;
-        showToast("Gagal sambung BLE: " + err.message, "#ff2a55");
       }
     }
 
     function disconnectBleManual() {
-      if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-        bleDevice.gatt.disconnect();
-      }
+      if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
       onBleDisconnected();
       showToast("Sambungan BLE diputuskan.", "#ffab00");
     }
 
     function onBleDisconnected() {
       updateBleUiState(false);
-      if (isFirmwareUpdating) {
-        finishFirmwareUpdateResult(false, "Sambungan BLE terputus semasa proses kemas kini.");
-      }
+      if (isFirmwareUpdating) finishFirmwareUpdateResult(false, "Sambungan BLE terputus semasa kemas kini.");
       syncToastVisibilityWithConnection();
     }
 
-    function updateBleUiState(connected, name = "") {
-      const pill = document.getElementById("blePill");
-      const btnScan = document.getElementById("btnScanBle");
-      const btnDisc = document.getElementById("btnDisconnectBle");
+function updateBleUiState(connected, name = "") {
+const pill = document.getElementById("blePill");
+const btnScan = document.getElementById("btnScanBle");
+const btnDisc = document.getElementById("btnDisconnectBle");
+if (connected) {
+pill.textContent = BLE: ${name};
+pill.classList.add("active");
+btnScan.style.display = "none";
+btnDisc.style.display = "inline-flex";
+} else {
+pill.textContent = "BLE: OFFLINE";
+pill.classList.remove("active");
+btnScan.style.display = "inline-flex";
+btnDisc.style.display = "none";
+}
+}
+async function sendBleCmd(obj) {
+if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
+showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
+return false;
+}
+const encoder = new TextEncoder();
+await rxChar.writeValue(encoder.encode(JSON.stringify(obj)));
+return true;
+}
 
-      if (connected) {
-        pill.textContent = `BLE: ${name}`;
-        pill.classList.add("active");
-        btnScan.style.display = "none";
-        btnDisc.style.display = "inline-flex";
-      } else {
-        pill.textContent = "BLE: OFFLINE";
-        pill.classList.remove("active");
-        btnScan.style.display = "inline-flex";
-        btnDisc.style.display = "none";
-      }
-    }
+---
 
-    async function sendBleCmd(obj) {
-      if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
-        return false;
-      }
-      const encoder = new TextEncoder();
-      await rxChar.writeValue(encoder.encode(JSON.stringify(obj)));
-      return true;
-    }
-
-    // ================= CUSTOM BINARY .BIN CHUNK STREAMER & AUTO-REBOOT HANDLER =================
+### Bahagian 7: JavaScript — Custom Binary `.bin` OTA Streamer
+```javascript
     function computeCrc32(bytes) {
       let crc = 0xffffffff;
       for (let i = 0; i < bytes.length; i++) {
@@ -1254,22 +920,14 @@
       return btoa(binary);
     }
 
-    function sleepMs(ms) {
-      return new Promise((resolve) => setTimeout(resolve, ms));
-    }
+    function sleepMs(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
     async function dispatchOtaPayload(payloadStr, useBle, mqttTopic) {
       if (useBle) {
-        if (!rxChar || !bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) {
-          throw new Error("BLE disconnected during chunk transfer");
-        }
-        const encoder = new TextEncoder();
-        const encoded = encoder.encode(payloadStr);
-        if (rxChar.writeValueWithResponse) {
-          await rxChar.writeValueWithResponse(encoded);
-        } else {
-          await rxChar.writeValue(encoded);
-        }
+        if (!rxChar || !bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) throw new Error("BLE disconnected");
+        const encoded = new TextEncoder().encode(payloadStr);
+        if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(encoded);
+        else await rxChar.writeValue(encoded);
       } else if (mqttClient && mqttClient.connected) {
         mqttClient.publish(`${mqttTopic}/ota`, payloadStr);
       } else {
@@ -1278,309 +936,100 @@
     }
 
     function openUploadFirmwareModal() {
-      if (isFirmwareUpdating) {
-        document.getElementById("updatingProgressModal").classList.add("open");
-        return;
-      }
+      if (isFirmwareUpdating) { document.getElementById("updatingProgressModal").classList.add("open"); return; }
       const modalVerEl = document.getElementById("modalCurrentFwVer");
       if (modalVerEl) modalVerEl.textContent = espFirmwareVersion;
       document.getElementById("uploadFirmwareModal").classList.add("open");
     }
 
     function closeUploadFirmwareModal() {
-      if (isFirmwareUpdating) return;
-      document.getElementById("uploadFirmwareModal").classList.remove("open");
+      if (!isFirmwareUpdating) document.getElementById("uploadFirmwareModal").classList.remove("open");
     }
 
     function onFirmwareFileSelected() {
       const input = document.getElementById("firmwareFileInput");
       const infoEl = document.getElementById("selectedFirmwareInfo");
       const file = input && input.files && input.files[0];
-
       if (!file) {
         infoEl.innerHTML = `Versi Semasa ESP32: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>Tiada fail dipilih lagi.`;
-        return;
-      }
+        
+return;
+}
+infoEl.innerHTML = Versi Semasa ESP32: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>Fail: <b style="color:var(--accent-green);">${escapeHtmlStr(file.name)}</b> (${(file.size / 1024).toFixed(1)} KB);
+}
+function setUpdatingModalPercent(pct, detailMsg = "") {
+const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+const bar = document.getElementById("updatingProgressBar");
+const pctText = document.getElementById("updatingPercentText");
+const detailText = document.getElementById("updatingDetailText");
+if (bar) bar.style.width = ${clamped}%;
+if (pctText) pctText.textContent = ${clamped}%;
+if (detailText && detailMsg) detailText.textContent = detailMsg;
+}
+function finishFirmwareUpdateResult(success, reason = "", willReboot = false) {
+otaAbortController = true;
+if (otaEspTimeoutTimer) { clearTimeout(otaEspTimeoutTimer); otaEspTimeoutTimer = null; }
+isFirmwareUpdating = false;
+setUpdatingModalPercent(success ? 100 : 0, success ? (willReboot ? "ESP32 but semula..." : "Selesai.") : (reason || "Gagal."));
+setTimeout(() => document.getElementById("updatingProgressModal").classList.remove("open"), 450);
+if (success) {
+showToast(willReboot ? "Your firware successfully update (ESP32 rebooting...)" : "Your firware successfully update", "#00e676", true);
+if (willReboot) updateBleUiState(false);
+} else {
+showToast("Your firmware failed to update", "#ff2a55", true);
+}
+}
+async function submitFirmwareUpload() {
+if (isFirmwareUpdating) return;
+const file = document.getElementById("firmwareFileInput")?.files?.[0];
+if (!file) { showToast("Sila pilih fail firmware (.bin) dahulu!", "#ffab00", true); return; }
+const useBle = Boolean(rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
+const useMqtt = Boolean(mqttClient && mqttClient.connected);
+if (!useBle && !useMqtt) { showToast("Your firmware failed to update", "#ff2a55", true); return; }
+const chunkSize = parseInt(document.getElementById("otaChunkSizeSelect")?.value || 256, 10);
+const chunkDelayMs = parseInt(document.getElementById("otaChunkDelaySelect")?.value || 45, 10);
+const mqttTopic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
+document.getElementById("uploadFirmwareModal").classList.remove("open");
+isFirmwareUpdating = true;
+otaAbortController = false;
+setUpdatingModalPercent(1, Membaca ${file.name}...);
+document.getElementById("updatingProgressModal").classList.add("open");
+try {
+const bytes = new Uint8Array(await file.arrayBuffer());
+const totalSize = bytes.length;
+const totalChunks = Math.ceil(totalSize / chunkSize);
+const fileCrc32 = computeCrc32(bytes);
+await dispatchOtaPayload(JSON.stringify({
+cmd: "OTA_START", filename: file.name, size: totalSize, chunk_size: chunkSize, total_chunks: totalChunks, crc32: fileCrc32
+}), useBle, mqttTopic);
+let sentBytes = 0;
+for (let idx = 0; idx < totalChunks; idx++) {
+if (otaAbortController) throw new Error("Aborted");
+const slice = bytes.subarray(idx * chunkSize, Math.min((idx + 1) * chunkSize, totalSize));
+await dispatchOtaPayload(JSON.stringify({
+cmd: "OTA_CHUNK", idx, total: totalChunks, len: slice.length, crc32: computeCrc32(slice), data: bytesToBase64(slice)
+}), useBle, mqttTopic);
+sentBytes += slice.length;
+setUpdatingModalPercent(Math.min(97, Math.round((sentBytes / totalSize) * 97)), Blok ${idx + 1}/${totalChunks});
+if (chunkDelayMs > 0) await sleepMs(chunkDelayMs);
+}
+setUpdatingModalPercent(99, "Mengesahkan imej binari pada ESP32...");
+await dispatchOtaPayload(JSON.stringify({ cmd: "OTA_END", size: totalSize, total_chunks: totalChunks, crc32: fileCrc32 }), useBle, mqttTopic);
+otaEspTimeoutTimer = setTimeout(() => {
+if (isFirmwareUpdating) finishFirmwareUpdateResult(false, "Timeout OTA.");
+}, OTA_STREAM_CONFIG.ackTimeoutMs);
+} catch (err) {
+finishFirmwareUpdateResult(false, err.message);
+}
+}
 
-      const sizeKb = (file.size / 1024).toFixed(1);
-      infoEl.innerHTML = `Versi Semasa ESP32: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>Fail: <b style="color:var(--accent-green);">${escapeHtmlStr(file.name)}</b> (${sizeKb} KB)`;
-    }
+---
 
-    function setUpdatingModalPercent(pct, detailMsg = "") {
-      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-      const bar = document.getElementById("updatingProgressBar");
-      const pctText = document.getElementById("updatingPercentText");
-      const detailText = document.getElementById("updatingDetailText");
-
-      if (bar) bar.style.width = `${clamped}%`;
-      if (pctText) pctText.textContent = `${clamped}%`;
-      if (detailText && detailMsg) detailText.textContent = detailMsg;
-    }
-
-    function finishFirmwareUpdateResult(success, reason = "", willReboot = false) {
-      otaAbortController = true;
-      if (otaEspTimeoutTimer) {
-        clearTimeout(otaEspTimeoutTimer);
-        otaEspTimeoutTimer = null;
-      }
-
-      isFirmwareUpdating = false;
-      setUpdatingModalPercent(
-        success ? 100 : 0,
-        success ? (willReboot ? "ESP32 sedang but semula automatik..." : "Selesai.") : (reason || "Gagal.")
-      );
-
-      setTimeout(() => {
-        document.getElementById("updatingProgressModal").classList.remove("open");
-      }, 450);
-
-      if (success) {
-        showToast(
-          willReboot ? "Your firware successfully update (ESP32 rebooting...)" : "Your firware successfully update",
-          "#00e676",
-          true
-        );
-        if (willReboot) {
-          updateBleUiState(false);
-          setTimeout(() => {
-            if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-              sendBleCmd({ cmd: "GET_STATUS" }).catch(() => {});
-            }
-          }, 3200);
-        } else {
-          setTimeout(() => {
-            if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-              sendBleCmd({ cmd: "GET_STATUS" });
-            }
-          }, 1200);
-        }
-      } else {
-        showToast("Your firmware failed to update", "#ff2a55", true);
-      }
-    }
-
-    async function submitFirmwareUpload() {
-      if (isFirmwareUpdating) return;
-
-      const fileInput = document.getElementById("firmwareFileInput");
-      const file = fileInput && fileInput.files && fileInput.files[0];
-
-      if (!file) {
-        showToast("Sila pilih fail firmware (.bin) dahulu sebelum menekan SUBMIT!", "#ffab00", true);
-        return;
-      }
-
-      const useBle = Boolean(rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
-      const useMqtt = Boolean(mqttClient && mqttClient.connected);
-
-      if (!useBle && !useMqtt) {
-        showToast("Your firmware failed to update", "#ff2a55", true);
-        return;
-      }
-
-      const chunkSizeSel = document.getElementById("otaChunkSizeSelect");
-      const chunkDelaySel = document.getElementById("otaChunkDelaySelect");
-      const chunkSize = parseInt(chunkSizeSel ? chunkSizeSel.value : OTA_STREAM_CONFIG.defaultChunkBytes, 10) || OTA_STREAM_CONFIG.defaultChunkBytes;
-      const chunkDelayMs = parseInt(chunkDelaySel ? chunkDelaySel.value : OTA_STREAM_CONFIG.defaultChunkDelayMs, 10) || OTA_STREAM_CONFIG.defaultChunkDelayMs;
-      const mqttTopic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
-
-      document.getElementById("uploadFirmwareModal").classList.remove("open");
-      isFirmwareUpdating = true;
-      otaAbortController = false;
-      document.getElementById("updatingModalTitle").textContent = "UPDATING";
-      document.getElementById("updatingStatusText").textContent = "UPDATING FIRMWARE...";
-      document.getElementById("updatingScreenWarning").textContent = "⚠️ Don't turn off your screen during updating";
-      setUpdatingModalPercent(1, `Membaca ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`);
-      document.getElementById("updatingProgressModal").classList.add("open");
-
-      try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        const totalSize = bytes.length;
-        if (totalSize === 0) {
-          throw new Error("Empty .bin firmware file");
-        }
-
-        const totalChunks = Math.ceil(totalSize / chunkSize);
-        const fileCrc32 = computeCrc32(bytes);
-
-        const startPayload = JSON.stringify({
-          cmd: "OTA_START",
-          filename: file.name,
-          size: totalSize,
-          chunk_size: chunkSize,
-          total_chunks: totalChunks,
-          crc32: fileCrc32,
-          current_version: espFirmwareVersion
-        });
-
-        await dispatchOtaPayload(startPayload, useBle, mqttTopic);
-
-        let sentBytes = 0;
-        for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-          if (otaAbortController) {
-            throw new Error("OTA stream aborted");
-          }
-
-          const startOffset = chunkIndex * chunkSize;
-          const endOffset = Math.min(startOffset + chunkSize, totalSize);
-          const slice = bytes.subarray(startOffset, endOffset);
-          const chunkCrc32 = computeCrc32(slice);
-          const b64Data = bytesToBase64(slice);
-
-          const chunkPayload = JSON.stringify({
-            cmd: "OTA_CHUNK",
-            idx: chunkIndex,
-            total: totalChunks,
-            len: slice.length,
-            crc32: chunkCrc32,
-            data: b64Data
-          });
-
-          await dispatchOtaPayload(chunkPayload, useBle, mqttTopic);
-          sentBytes += slice.length;
-
-          const pct = Math.min(97, Math.round((sentBytes / totalSize) * 97));
-          setUpdatingModalPercent(
-            pct,
-            `Blok ${chunkIndex + 1}/${totalChunks} (${sentBytes}/${totalSize} bytes)`
-          );
-
-          if (chunkDelayMs > 0) {
-            await sleepMs(chunkDelayMs);
-          }
-        }
-
-        if (otaAbortController) {
-          throw new Error("OTA stream aborted");
-        }
-
-        setUpdatingModalPercent(99, "Mengesahkan imej binari & commit pada ESP32...");
-
-        const endPayload = JSON.stringify({
-          cmd: "OTA_END",
-          size: totalSize,
-          total_chunks: totalChunks,
-          crc32: fileCrc32
-        });
-
-        await dispatchOtaPayload(endPayload, useBle, mqttTopic);
-
-        otaEspTimeoutTimer = setTimeout(() => {
-          if (isFirmwareUpdating) {
-            finishFirmwareUpdateResult(false, "Tiada pengesahan akhir OTA daripada ESP32.");
-          }
-        }, OTA_STREAM_CONFIG.ackTimeoutMs);
-      } catch (err) {
-        finishFirmwareUpdateResult(false, err.message);
-      }
-    }
-
-    // ================= HANDLE INCOMING BLE / MQTT DATA =================
-    function handleBleNotification(event) {
-      const decoder = new TextDecoder();
-      const raw = decoder.decode(event.target.value);
-      processIncomingJson(raw);
-    }
-
-    function processIncomingJson(rawStr) {
-      let data;
-      try {
-        data = JSON.parse(rawStr);
-      } catch (e) {
-        return;
-      }
-
-      if (data.fw_version || data.firmware_version) {
-        syncFirmwareVersionDisplay(data.fw_version || data.firmware_version, true);
-      }
-
-      if (data.type === "OTA_STATUS") {
-        if (data.status === "SUCCESS") {
-          if (data.fw_version || data.firmware_version) {
-            syncFirmwareVersionDisplay(data.fw_version || data.firmware_version, true);
-          }
-          finishFirmwareUpdateResult(true, "", Boolean(data.rebooting));
-        } else if (data.status === "FAILED") {
-          finishFirmwareUpdateResult(false, data.msg || "ESP32 melaporkan gagal kemas kini.");
-        } else if (data.status === "PROGRESS" && isFirmwareUpdating) {
-          const p = parseFloat(data.progress ?? 0) || 0;
-          setUpdatingModalPercent(p, data.msg || "Sedang menulis blok binari ke ESP32...");
-        }
-        return;
-      }
-
-      if (
-        data.type === "DATA" ||
-        data.speed !== undefined ||
-        data.speed_kmh !== undefined ||
-        data.roll !== undefined ||
-        data.lean !== undefined ||
-        data.pitch !== undefined ||
-        data.pitch_deg !== undefined
-      ) {
-        updateTelemetryDashboard(data);
-      } else if (data.type === "WIFI_SCAN_START") {
-        document.getElementById("wifiScanPopupModal").classList.add("open");
-        const statusTxt = document.getElementById("wifiPopupStatusText");
-        statusTxt.textContent = "🔍 ESP32 sedang mengimbas rangkaian Wi-Fi sekitar...";
-        statusTxt.style.color = "var(--accent-amber)";
-        document.getElementById("wifiPopupListBox").innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
-      } else if (data.type === "WIFI_LIST") {
-        renderWifiList(data.networks || []);
-      } else if (data.type === "WIFI_CONNECTING") {
-        showToast("ESP32 menyambung ke Wi-Fi: " + data.ssid, "#ffab00");
-      } else if (data.type === "WIFI_CONNECTED") {
-        updateWifiConnectionUi(true, data.ssid);
-        closeWifiScanPopup();
-        showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676");
-
-        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-          bleDevice.gatt.disconnect();
-        }
-        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
-        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
-        connectWebMqtt();
-      } else if (data.type === "WIFI_FAILED") {
-        updateWifiConnectionUi(false);
-        showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55");
-      } else if (data.type === "WIFI_DISCONNECTED") {
-        updateWifiConnectionUi(false);
-        showToast("🔌 Wi-Fi ESP32 telah diputuskan.", "#ffab00");
-      } else if (data.type === "MQTT_CONNECTED") {
-        const mqttPill = document.getElementById("mqttPill");
-        mqttPill.textContent = "MQTT: ONLINE";
-        mqttPill.classList.add("active");
-        updateWifiConnectionUi(true);
-        showToast("✅ ESP32 MQTT Connected!", "#00e676");
-      } else if (data.type === "STATUS_INFO") {
-        if (data.fw_version || data.firmware_version) {
-          syncFirmwareVersionDisplay(data.fw_version || data.firmware_version, true);
-        }
-        if (data.wifi) {
-          updateWifiConnectionUi(true, data.ssid);
-        } else {
-          updateWifiConnectionUi(false);
-        }
-        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
-        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
-      } else if (data.type === "STATUS") {
-        showToast(data.msg, "#00f0ff");
-      }
-    }
-
-    // ================= WIFI SETUP & POP-UP WIFI SCANNER FUNCTIONS =================
-    function openSettingsModal() {
-      document.getElementById("settingsModal").classList.add("open");
-    }
-
-    function closeSettingsModal() {
-      document.getElementById("settingsModal").classList.remove("open");
-    }
-
-    function closeWifiScanPopup() {
-      document.getElementById("wifiScanPopupModal").classList.remove("open");
-    }
+### Bahagian 8: JavaScript — Pengurusan Wi-Fi & Sambungan EMQX MQTT Web
+```javascript
+    function openSettingsModal() { document.getElementById("settingsModal").classList.add("open"); }
+    function closeSettingsModal() { document.getElementById("settingsModal").classList.remove("open"); }
+    function closeWifiScanPopup() { document.getElementById("wifiScanPopupModal").classList.remove("open"); }
 
     function escapeHtmlStr(str) {
       return String(str ?? "")
@@ -1594,146 +1043,62 @@
     async function requestEspWifiScan() {
       document.getElementById("wifiScanPopupModal").classList.add("open");
       document.getElementById("wifiPopupConnectBox").style.display = "none";
-      const statusTxt = document.getElementById("wifiPopupStatusText");
-      const listBox = document.getElementById("wifiPopupListBox");
-
       if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        statusTxt.textContent = "⚠️ BLE belum disambungkan ke ESP32.";
-        statusTxt.style.color = "var(--accent-red)";
-        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Sila sambung BLE ke ESP32 terlebih dahulu untuk mengimbas rangkaian Wi-Fi sekitar.</div>`;
         showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55");
         return;
       }
-
-      statusTxt.textContent = "🔍 Mengimbas rangkaian Wi-Fi sekitar...";
-      statusTxt.style.color = "var(--accent-amber)";
-      listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
       await sendBleCmd({ cmd: "SCAN_WIFI" });
     }
 
     function renderWifiList(networks) {
       scannedWifiNetworks = Array.isArray(networks) ? networks : [];
-      document.getElementById("wifiScanPopupModal").classList.add("open");
       const listBox = document.getElementById("wifiPopupListBox");
-      const statusTxt = document.getElementById("wifiPopupStatusText");
-
-      if (!scannedWifiNetworks.length) {
-        statusTxt.textContent = "Tiada rangkaian Wi-Fi ditemui.";
-        statusTxt.style.color = "var(--accent-amber)";
-        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Tiada Wi-Fi ditemui. Tekan 'Imbas Semula' untuk cuba lagi.</div>`;
-        return;
-      }
-
-      statusTxt.textContent = `Pilih rangkaian Wi-Fi di bawah (${scannedWifiNetworks.length} ditemui):`;
-      statusTxt.style.color = "var(--accent-cyan)";
-
-      listBox.innerHTML = scannedWifiNetworks.map((n, idx) => `
-        <div class="scan-item" id="wifiScanItem_${idx}" onclick="selectWifiFromPopup(${idx})">
-          <span class="scan-item-title">${escapeHtmlStr(n.s)}</span>
-          <span class="scan-item-sub">${n.r} dBm ${n.e ? '🔒' : '🔓'}</span>
-        </div>
-      `).join("");
+      document.getElementById("wifiPopupStatusText").textContent = `Pilih rangkaian Wi-Fi (${scannedWifiNetworks.length} ditemui):`;
+      listBox.innerHTML = scannedWifiNetworks.map((n, idx) => `<div class="scan-item" id="wifiScanItem_${idx}" onclick="selectWifiFromPopup(${idx})"><span class="scan-item-title">${escapeHtmlStr(n.s)}</span><span class="scan-item-sub">${n.r} dBm ${n.e ? '🔒' : '🔓'}</span></div>`).join("");
     }
 
     function selectWifiFromPopup(index) {
       const net = scannedWifiNetworks[index];
       if (!net) return;
-
-      scannedWifiNetworks.forEach((_, idx) => {
-        const el = document.getElementById(`wifiScanItem_${idx}`);
-        if (el) el.classList.toggle("selected", idx === index);
-      });
-
       document.getElementById("popupWifiSsid").value = net.s;
       document.getElementById("cfgWifiSsid").value = net.s;
-
-      const passInput = document.getElementById("popupWifiPass");
-      passInput.value = "";
-      passInput.placeholder = net.e ? "Masukkan kata laluan Wi-Fi" : "Rangkaian terbuka (biarkan kosong jika tiada password)";
-
       document.getElementById("wifiPopupConnectBox").style.display = "block";
-      setTimeout(() => passInput.focus(), 60);
     }
 
     async function connectFromWifiPopup() {
       const ssid = document.getElementById("popupWifiSsid").value.trim();
       const pass = document.getElementById("popupWifiPass").value;
-      if (!ssid) {
-        showToast("Sila pilih rangkaian Wi-Fi terlebih dahulu!", "#ff2a55");
-        return;
-      }
-
-      document.getElementById("cfgWifiSsid").value = ssid;
-      document.getElementById("cfgWifiPass").value = pass;
-
-      const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
-      if (ok) {
-        showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
-        closeWifiScanPopup();
-      }
+      if (await sendBleCmd({ cmd: "SET_WIFI", ssid, pass })) closeWifiScanPopup();
     }
 
     async function saveWifiToEsp() {
       const ssid = document.getElementById("cfgWifiSsid").value.trim();
       const pass = document.getElementById("cfgWifiPass").value;
-      if (!ssid) {
-        showToast("Sila masukkan nama Wi-Fi (SSID)!", "#ff2a55");
-        return;
-      }
-      const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
-      if (ok) {
-        showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff");
-      }
+      await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
     }
 
     async function connectToWeb() {
-      const broker = AUTO_MQTT_HOST;
-      const port = AUTO_MQTT_TLS_PORT;
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
-
       localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ user, pass, topic }));
-      localStorage.setItem("emqx_user", user);
-      localStorage.setItem("emqx_topic", topic);
 
-      let sentToEsp = false;
-      const isBleConnected = Boolean(rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
-
-      if (isBleConnected) {
-        try {
-          const encoder = new TextEncoder();
-          await rxChar.writeValue(encoder.encode(JSON.stringify({ cmd: "SET_MQTT", broker, port, user, pass, topic })));
-          sentToEsp = true;
-          showToast("📡 Tetapan MQTT dihantar ke ESP32 & menyambung ke Web...", "#00f0ff");
-        } catch (err) {
-          showToast("⚠️ Gagal hantar ke ESP32 (" + err.message + "), menyambung ke Web...", "#ffab00");
-        }
+      if (rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+        await rxChar.writeValue(new TextEncoder().encode(JSON.stringify({
+          cmd: "SET_MQTT", broker: AUTO_MQTT_HOST, port: AUTO_MQTT_TLS_PORT, user, pass, topic
+        })));
       }
-
-      connectWebMqtt(sentToEsp);
+      connectWebMqtt();
     }
 
-    async function saveMqttToEsp() {
-      return connectToWeb();
-    }
-
-    function connectWebMqtt(sentToEsp = false) {
+    function connectWebMqtt() {
       const user = document.getElementById("cfgMqttUser").value.trim();
       const pass = document.getElementById("cfgMqttPass").value;
       const topic = document.getElementById("cfgMqttTopic").value.trim() || "telemetry_ride";
+      if (mqttClient) { try { mqttClient.end(true); } catch (e) {} }
 
-      localStorage.setItem(STORAGE_MQTT_KEY, JSON.stringify({ user, pass, topic }));
-      localStorage.setItem("emqx_user", user);
-      localStorage.setItem("emqx_topic", topic);
-
-      if (mqttClient) {
-        try { mqttClient.end(true); } catch (e) {}
-      }
-
-      const clientId = "WebCockpit_" + Math.random().toString(16).slice(2, 8);
       mqttClient = mqtt.connect(AUTO_MQTT_WSS_URL, {
-        clientId,
+        clientId: "WebCockpit_" + Math.random().toString(16).slice(2, 8),
         username: user || undefined,
         password: pass || undefined,
         reconnectPeriod: 4000
@@ -1746,47 +1111,20 @@
         mqttClient.subscribe(topic);
         mqttClient.subscribe(`${topic}/ota_status`);
         closeSettingsModal();
-        if (sentToEsp) {
-          showToast("✅ Dihantar ke ESP32 & Web Cockpit LIVE di EMQX MQTT!", "#00e676");
-        } else {
-          showToast("🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676");
-        }
       });
 
       mqttClient.on("message", (_t, payload) => {
-        const wifiPill = document.getElementById("wifiPill");
-        if (!wifiPill.classList.contains("active")) {
-          updateWifiConnectionUi(true);
-        }
+        if (!document.getElementById("wifiPill").classList.contains("active")) updateWifiConnectionUi(true);
         processIncomingJson(payload.toString());
-      });
-
-      mqttClient.on("error", (err) => {
-        showToast("Ralat Web MQTT: " + err.message, "#ff2a55");
       });
     }
 
     async function disconnectWifiSetup() {
-      if (rxChar && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-        try {
-          const encoder = new TextEncoder();
-          await rxChar.writeValue(encoder.encode(JSON.stringify({ cmd: "DISCONNECT_WIFI" })));
-        } catch (e) {}
-      }
-
-      if (mqttClient) {
-        try { mqttClient.end(true); } catch (e) {}
-        mqttClient = null;
-      }
-
+      if (mqttClient) { try { mqttClient.end(true); } catch (e) {} mqttClient = null; }
       const mqttPill = document.getElementById("mqttPill");
-      if (mqttPill) {
-        mqttPill.textContent = "MQTT: OFFLINE";
-        mqttPill.classList.remove("active");
-      }
-
+      mqttPill.textContent = "MQTT: OFFLINE";
+      mqttPill.classList.remove("active");
       updateWifiConnectionUi(false);
-      syncToastVisibilityWithConnection();
     }
 
     (function loadSavedMqttConfig() {
@@ -1799,8 +1137,61 @@
         if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
       } catch (e) {}
     })();
+        function handleBleNotification(event) {
+      processIncomingJson(new TextDecoder().decode(event.target.value));
+    }
 
-    // ================= SENSOR MPU6050: LEAN ANGLE <-> PITCH =================
+    function processIncomingJson(rawStr) {
+      let data;
+      try { data = JSON.parse(rawStr); } catch (e) { return; }
+
+      if (data.fw_version || data.firmware_version) {
+        syncFirmwareVersionDisplay(data.fw_version || data.firmware_version, true);
+      }
+
+      if (data.type === "OTA_STATUS") {
+        if (data.status === "SUCCESS") finishFirmwareUpdateResult(true, "", Boolean(data.rebooting));
+        else if (data.status === "FAILED") finishFirmwareUpdateResult(false, data.msg || "Gagal kemas kini.");
+        return;
+      }
+
+      if (data.type === "DATA" || data.speed_kmh !== undefined || data.lean !== undefined) {
+        updateTelemetryDashboard(data);
+      } else if (data.type === "WIFI_SCAN_START") {
+        document.getElementById("wifiScanPopupModal").classList.add("open");
+        document.getElementById("wifiPopupStatusText").textContent = "🔍 Mengimbas Wi-Fi...";
+      } else if (data.type === "WIFI_LIST") {
+        renderWifiList(data.networks || []);
+      } else if (data.type === "WIFI_CONNECTED") {
+        updateWifiConnectionUi(true, data.ssid);
+        closeWifiScanPopup();
+        showToast("✅ Wi-Fi ESP32 Connected!", "#00e676");
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
+        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
+        connectWebMqtt();
+      } else if (data.type === "WIFI_FAILED") {
+        updateWifiConnectionUi(false);
+        showToast("❌ Gagal sambung Wi-Fi!", "#ff2a55");
+      } else if (data.type === "MQTT_CONNECTED") {
+        const mqttPill = document.getElementById("mqttPill");
+        mqttPill.textContent = "MQTT: ONLINE";
+        mqttPill.classList.add("active");
+        updateWifiConnectionUi(true);
+      } else if (data.type === "STATUS_INFO") {
+        updateWifiConnectionUi(Boolean(data.wifi), data.ssid || "");
+        const sdPill = document.getElementById("sdPill");
+        if (data.sd === true) {
+          sdPill.textContent = data.log_file ? `SD: ${data.log_file}` : "SD: READY";
+          sdPill.classList.add("active");
+        }
+        if (data.user) document.getElementById("cfgMqttUser").value = data.user;
+        if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
+      } else if (data.type === "STATUS") {
+        showToast(data.msg, "#00f0ff");
+      }
+    }
+
     function updateMotoGPGauge(leanDeg, speedKmh) {
       const absLean = Math.min(90, Math.abs(leanDeg));
       const leanEl = document.getElementById('vaLean');
@@ -1810,42 +1201,20 @@
 
       const segContainer = document.getElementById('gaugeSegments');
       segContainer.innerHTML = '';
-
       const segmentColors = ['#18a838', '#8ea818', '#b88614', '#b85010', '#a81c14', '#ff1e1e'];
-      const totalBlocks = 6;
       const isLeft = leanDeg < 0;
+      const cx = 95, cy = 92, rInner = 54, rOuter = 69, baseStepDeg = 64 / 5, gapDeg = 1.4;
 
-      const cx = 95, cy = 92, rInner = 54, rOuter = 69;
-      const baseStepDeg = 64 / 5;
-      const gapDeg = 1.4;
-
-      for (let i = 0; i < totalBlocks; i++) {
-        let startOffset, endOffset, isLit;
-
-        if (i < 5) {
-          startOffset = i * baseStepDeg + gapDeg / 2;
-          endOffset = (i + 1) * baseStepDeg - gapDeg / 2;
-          const blockThreshold = (i / 5) * 64;
-          isLit = absLean > 1 && absLean > blockThreshold;
-        } else {
-          startOffset = 64 + gapDeg / 2;
-          endOffset = 90 - gapDeg / 2;
-          isLit = absLean >= 64;
-        }
+      for (let i = 0; i < 6; i++) {
+        let startOffset = i < 5 ? i * baseStepDeg + gapDeg / 2 : 64 + gapDeg / 2;
+        let endOffset = i < 5 ? (i + 1) * baseStepDeg - gapDeg / 2 : 90 - gapDeg / 2;
+        let isLit = i < 5 ? (absLean > 1 && absLean > (i / 5) * 64) : (absLean >= 64);
 
         const a1 = isLeft ? (-90 - endOffset) : (-90 + startOffset);
         const a2 = isLeft ? (-90 - startOffset) : (-90 + endOffset);
+        const rad1 = a1 * Math.PI / 180, rad2 = a2 * Math.PI / 180;
 
-        const rad1 = a1 * Math.PI / 180;
-        const rad2 = a2 * Math.PI / 180;
-
-        const x1Out = cx + rOuter * Math.cos(rad1), y1Out = cy + rOuter * Math.sin(rad1);
-        const x2Out = cx + rOuter * Math.cos(rad2), y2Out = cy + rOuter * Math.sin(rad2);
-        const x2In  = cx + rInner * Math.cos(rad2), y2In  = cy + rInner * Math.sin(rad2);
-        const x1In  = cx + rInner * Math.cos(rad1), y1In  = cy + rInner * Math.sin(rad1);
-
-        const pathData = `M ${x1Out.toFixed(1)} ${y1Out.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${x2Out.toFixed(1)} ${y2Out.toFixed(1)} L ${x2In.toFixed(1)} ${y2In.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${x1In.toFixed(1)} ${y1In.toFixed(1)} Z`;
-
+        const pathData = `M ${(cx + rOuter * Math.cos(rad1)).toFixed(1)} ${(cy + rOuter * Math.sin(rad1)).toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${(cx + rOuter * Math.cos(rad2)).toFixed(1)} ${(cy + rOuter * Math.sin(rad2)).toFixed(1)} L ${(cx + rInner * Math.cos(rad2)).toFixed(1)} ${(cy + rInner * Math.sin(rad2)).toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${(cx + rInner * Math.cos(rad1)).toFixed(1)} ${(cy + rInner * Math.sin(rad1)).toFixed(1)} Z`;
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', pathData);
         path.setAttribute('fill', isLit ? segmentColors[i] : '#14181f');
@@ -1856,259 +1225,176 @@
     function updateGyroLevel(absVal) {
       if (absVal > maxGyroLean) {
         maxGyroLean = absVal;
-        const gyroLevel = maxGyroLean >= 64 ? 'MotoGP' :
-                          maxGyroLean >= 61 ? 'SBK' :
-                          maxGyroLean >= 55 ? 'Super Sport' :
-                          maxGyroLean >= 50 ? 'Street Bike' :
-                          maxGyroLean >= 40 ? 'Scooter' : 'UPRIGHT';
-        document.getElementById('maxGyroLevelText').innerText = maxGyroLean.toFixed(1) + '° ' + gyroLevel;
-      }
-    }
+        const gyroLevel = maxGyroLean >= 64 ? 'MotoGP' : maxGyroLean >= 61 ? 'SBK' : maxGyroLean >= 55 ? 'Super Sport' : maxGyroLean >= 50 ? 'Street Bike' : maxGyroLean >= 40 ? 'Scooter' : 'UPRIGHT';
+document.getElementById('maxGyroLevelText').innerText = maxGyroLean.toFixed(1) + '° ' + gyroLevel;
+}
+}
+function updateTelemetryDashboard(data) {
+const dot = document.getElementById("liveDot");
+dot.style.background = "#00e676";
+dot.style.boxShadow = "0 0 10px #00e676";
+const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
+const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
+const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
+const latG = parseFloat(data.latG ?? data.lat_g ?? 0) || 0;
+const lonG = parseFloat(data.lonG ?? data.lon_g ?? 0) || 0;
+const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
+const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
+updateMotoGPGauge(lean, speed);
+updateGyroLevel(Math.abs(lean));
+document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
+if (lean < 0 && Math.abs(lean) > maxLeftLean) {
+maxLeftLean = Math.abs(lean);
+document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
+} else if (lean > 0 && lean > maxRightLean) {
+maxRightLean = lean;
+document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
+}
+const brakePct = pitch > 0 ? Math.min(100, Math.round((pitch / maxPitch) * 100)) : 0;
+const throttlePct = pitch < 0 ? Math.min(100, Math.round((Math.abs(pitch) / maxPitch) * 100)) : 0;
+document.getElementById('barBrake').style.width = brakePct + '%';
+document.getElementById('txtBrake').innerText = brakePct + '%';
+document.getElementById('barThrottle').style.width = throttlePct + '%';
+document.getElementById('txtThrottle').innerText = throttlePct + '%';
+if (speed > topSpeed) {
+topSpeed = speed;
+document.getElementById('vaTopSpeed').innerText = topSpeed.toFixed(1) + ' km/h';
+}
+const sats = parseInt(data.sats, 10) || 0;
+document.getElementById("satsVal").textContent = sats;
+const rawLat = parseFloat(data.lat);
+const rawLng = parseFloat(data.lng ?? data.lon);
+const isGpsValid = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
+document.getElementById("latGVal").textContent = latG.toFixed(2);
+document.getElementById("lonGVal").textContent = lonG.toFixed(2);
+document.getElementById("totalGVal").textContent = gforce.toFixed(2);
+document.getElementById("gpsCoordsVal").textContent = isGpsValid
+? ${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}
+: NO GPS FIX (${sats} SATS);
+const sdPill = document.getElementById("sdPill");
+if (data.sd === true) {
+sdPill.textContent = data.log_file ? SD: ${data.log_file} : "SD: READY";
+sdPill.classList.add("active");
+} else if (data.sd === false) {
+sdPill.textContent = "SD: NO CARD";
+sdPill.classList.remove("active");
+}
+pushWavePoint(Math.max(-90, Math.min(90, lean)), gforce);
+if (isGpsValid) updateMapLocation(rawLat, rawLng);
+}
+function resetMaxLean() {
+maxLeftLean = 0; maxRightLean = 0; maxGyroLean = 0;
+document.getElementById("vaMaxLeft").textContent = "0.0°";
+document.getElementById("vaMaxRight").textContent = "0.0°";
+document.getElementById("maxGyroLevelText").textContent = "0° UPRIGHT";
+}
+syncFirmwareVersionDisplay(DEFAULT_ESP_FIRMWARE_VERSION, false);
+updateMotoGPGauge(0, 0);
+```
 
-    function updateTelemetryDashboard(data) {
-      const dot = document.getElementById("liveDot");
-      dot.style.background = "#00e676";
-      dot.style.boxShadow = "0 0 10px #00e676";
+Bahagian 10: JavaScript — Graf Waveform, Peta Leaflet GPS, Lap Timer & Penutup HTML
 
-      if (data.fw_version || data.firmware_version) {
-        syncFirmwareVersionDisplay(data.fw_version || data.firmware_version, true);
-      }
+```javascript
+const waveCanvas = document.getElementById("waveCanvas");
+const waveCtx = waveCanvas.getContext("2d");
+function pushWavePoint(lean, g) {
+waveHistory.push({ lean, g });
+if (waveHistory.length > MAX_WAVE_POINTS) waveHistory.shift();
+drawWaveform();
+}
+function drawWaveform() {
+const w = waveCanvas.width = waveCanvas.clientWidth;
+const h = waveCanvas.height = waveCanvas.clientHeight;
+waveCtx.clearRect(0, 0, w, h);
+waveCtx.strokeStyle = "#1c273a";
+waveCtx.beginPath(); waveCtx.moveTo(0, h / 2); waveCtx.lineTo(w, h / 2); waveCtx.stroke();
+if (waveHistory.length < 2) return;
+waveCtx.strokeStyle = "#00f0ff"; waveCtx.lineWidth = 2; waveCtx.beginPath();
+waveHistory.forEach((pt, idx) => {
+const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
+const y = (h / 2) - (pt.lean / TELEMETRY_CONFIG.leanMaxDeg) * (h * 0.42);
+idx === 0 ? waveCtx.moveTo(x, y) : waveCtx.lineTo(x, y);
+});
+waveCtx.stroke();
+waveCtx.strokeStyle = "#ff2a55"; waveCtx.lineWidth = 2; waveCtx.beginPath();
+waveHistory.forEach((pt, idx) => {
+const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
+const y = h - Math.min(1, Math.abs(pt.g) / TELEMETRY_CONFIG.gMaxRange) * (h * 0.85) - 10;
+idx === 0 ? waveCtx.moveTo(x, y) : waveCtx.lineTo(x, y);
+});
+waveCtx.stroke();
+}
+function getCartoTileUrl() {
+const key = (document.getElementById("cartoApiKeyInput")?.value || localStorage.getItem(STORAGE_CARTO_KEY) || "").trim();
+const baseUrl = "https://{s}{z}/{x}/{y}{r}.png";
+return key ? ${baseUrl}?key=${encodeURIComponent(key)} : baseUrl;
+}
+const map = L.map("map").setView([3.1579, 101.7116], 15);
+let cartoTileLayer = L.tileLayer(getCartoTileUrl(), { attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+function applyCartoApiKey() {
+const key = document.getElementById("cartoApiKeyInput")?.value.trim() || "";
+localStorage.setItem(STORAGE_CARTO_KEY, key);
+if (cartoTileLayer && map.hasLayer(cartoTileLayer)) map.removeLayer(cartoTileLayer);
+cartoTileLayer = L.tileLayer(getCartoTileUrl(), { attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+showToast(key ? "CARTO_API_KEY disimpan." : "CARTO_API_KEY dikosongkan.", "#00f0ff");
+}
+(function loadSavedCartoApiKey() {
+const savedKey = localStorage.getItem(STORAGE_CARTO_KEY);
+const inputEl = document.getElementById("cartoApiKeyInput");
+if (savedKey && inputEl) {
+inputEl.value = savedKey;
+if (cartoTileLayer && map.hasLayer(cartoTileLayer)) map.removeLayer(cartoTileLayer);
+cartoTileLayer = L.tileLayer(getCartoTileUrl(), { attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+}
+})();
+const trackCoords = [];
+const trackPolyline = L.polyline([], { color: "#00f0ff", weight: 4 }).addTo(map);
+const riderMarker = L.circleMarker([3.1579, 101.7116], { radius: 7, color: "#ff2a55", fillColor: "#ff2a55", fillOpacity: 1 }).addTo(map);
+function updateMapLocation(lat, lng) {
+const pos = [lat, lng];
+trackCoords.push(pos);
+trackPolyline.setLatLngs(trackCoords);
+riderMarker.setLatLng(pos);
+map.panTo(pos, { animate: true });
+}
+function clearTrack() { trackCoords.length = 0; trackPolyline.setLatLngs([]); }
+let lapRunning = false, lapStartTime = 0, lapElapsed = 0, lapInterval = null, lapCount = 0;
+function formatMs(ms) {
+const mins = Math.floor(ms / 60000);
+const secs = Math.floor((ms % 60000) / 1000);
+const centis = Math.floor((ms % 1000) / 10);
+return ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(centis).padStart(2, "0")};
+}
+function toggleLapTimer() {
+const btn = document.getElementById("btnLapToggle");
+if (!lapRunning) {
+lapRunning = true;
+lapStartTime = Date.now() - lapElapsed;
+btn.textContent = "⏸ PAUSE";
+lapInterval = setInterval(() => {
+lapElapsed = Date.now() - lapStartTime;
+document.getElementById("lapDisplay").textContent = formatMs(lapElapsed);
+}, 30);
+} else {
+lapRunning = false;
+btn.textContent = "▶ RESUME";
+clearInterval(lapInterval);
+}
+}
+function recordLap() {
+if (lapElapsed === 0) return;
+lapCount++;
+const hist = document.getElementById("lapHistory");
+const entry = Lap ${lapCount}: ${formatMs(lapElapsed)};
+hist.textContent = lapCount === 1 ? entry : ${hist.textContent} | ${entry};
+lapStartTime = Date.now();
+lapElapsed = 0;
+document.getElementById("lapDisplay").textContent = "00:00.00";
+}
+function resetLapTimer() {
+lapRunning = false; clearInterval(lapInterval); lapElapsed = 0; lapCount = 0;
+document.getElementById("btnLapToggle").textContent = "▶ START";
+document.getElementById("lapDisplay").textContent = "00:00.00";
+document.getElementById("lapHistory").textContent = "Tiada rekod pusingan";
+}
 
-      const speed = parseFloat(data.speed_kmh ?? data.speed ?? data.spd ?? 0) || 0;
-      const lean = parseFloat(data.lean ?? data.roll ?? 0) || 0;
-      const pitch = parseFloat(data.pitch ?? data.pitch_deg ?? 0) || 0;
-      const latG = parseFloat(data.latG ?? data.lat_g ?? 0) || 0;
-      const lonG = parseFloat(data.lonG ?? data.lon_g ?? 0) || 0;
-      const gforce = parseFloat(data.totalG ?? data.gforce ?? data.g ?? Math.hypot(latG, lonG)) || 0;
-      const maxPitch = parseFloat(document.getElementById('pitchScaleSel').value) || 30;
-
-      updateMotoGPGauge(lean, speed);
-      updateGyroLevel(Math.abs(lean));
-
-      document.getElementById('vaPitch').innerText = pitch.toFixed(1) + '°';
-
-      if (lean < 0 && Math.abs(lean) > maxLeftLean) {
-        maxLeftLean = Math.abs(lean);
-        document.getElementById('vaMaxLeft').innerText = maxLeftLean.toFixed(1) + '°';
-      } else if (lean > 0 && lean > maxRightLean) {
-        maxRightLean = lean;
-        document.getElementById('vaMaxRight').innerText = maxRightLean.toFixed(1) + '°';
-      }
-
-      let brakePct = 0, throttlePct = 0;
-      if (pitch > 0) brakePct = Math.min(100, Math.round((pitch / maxPitch) * 100));
-      else if (pitch < 0) throttlePct = Math.min(100, Math.round((Math.abs(pitch) / maxPitch) * 100));
-
-      document.getElementById('barBrake').style.width = brakePct + '%';
-      document.getElementById('txtBrake').innerText = brakePct + '%';
-      document.getElementById('barThrottle').style.width = throttlePct + '%';
-      document.getElementById('txtThrottle').innerText = throttlePct + '%';
-
-      if (speed > topSpeed) {
-        topSpeed = speed;
-        document.getElementById('vaTopSpeed').innerText = topSpeed.toFixed(1) + ' km/h';
-      }
-
-      const sats = parseInt(data.sats, 10) || 0;
-      document.getElementById("satsVal").textContent = sats;
-
-      const rawLat = parseFloat(data.lat);
-      const rawLng = parseFloat(data.lng ?? data.lon);
-      const hasValidCoords = !isNaN(rawLat) && !isNaN(rawLng) && Math.abs(rawLat) > 0.0001 && Math.abs(rawLng) > 0.0001;
-      const isGpsValid = (data.gps_valid !== false) && hasValidCoords;
-
-      document.getElementById("latGVal").textContent = latG.toFixed(2);
-      document.getElementById("lonGVal").textContent = lonG.toFixed(2);
-      document.getElementById("totalGVal").textContent = gforce.toFixed(2);
-      document.getElementById("gpsCoordsVal").textContent = isGpsValid
-        ? `${rawLat.toFixed(5)}, ${rawLng.toFixed(5)}`
-        : "NO GPS FIX";
-
-      const sdPill = document.getElementById("sdPill");
-      if (data.sd === true) {
-        sdPill.textContent = "SD: READY";
-        sdPill.classList.add("active");
-      } else if (data.sd === false) {
-        sdPill.textContent = "SD: NO CARD";
-        sdPill.classList.remove("active");
-      }
-
-      pushWavePoint(Math.max(-90, Math.min(90, lean)), gforce);
-      if (isGpsValid) {
-        updateMapLocation(rawLat, rawLng);
-      }
-    }
-
-    function resetMaxLean() {
-      maxLeftLean = 0;
-      maxRightLean = 0;
-      maxGyroLean = 0;
-      document.getElementById("vaMaxLeft").textContent = "0.0°";
-      document.getElementById("vaMaxRight").textContent = "0.0°";
-      document.getElementById("maxGyroLevelText").textContent = "0° UPRIGHT";
-    }
-
-    syncFirmwareVersionDisplay(DEFAULT_ESP_FIRMWARE_VERSION, false);
-    updateMotoGPGauge(0, 0);
-
-    // ================= WAVEFORM CANVAS =================
-    const waveCanvas = document.getElementById("waveCanvas");
-    const waveCtx = waveCanvas.getContext("2d");
-
-    function pushWavePoint(lean, g) {
-      waveHistory.push({ lean, g });
-      if (waveHistory.length > MAX_WAVE_POINTS) waveHistory.shift();
-      drawWaveform();
-    }
-
-    function drawWaveform() {
-      const w = waveCanvas.width = waveCanvas.clientWidth;
-      const h = waveCanvas.height = waveCanvas.clientHeight;
-      waveCtx.clearRect(0, 0, w, h);
-
-      waveCtx.strokeStyle = "#1c273a";
-      waveCtx.lineWidth = 1;
-      waveCtx.beginPath();
-      waveCtx.moveTo(0, h / 2);
-      waveCtx.lineTo(w, h / 2);
-      waveCtx.stroke();
-
-      if (waveHistory.length < 2) return;
-
-      waveCtx.strokeStyle = "#00f0ff";
-      waveCtx.lineWidth = 2;
-      waveCtx.beginPath();
-      waveHistory.forEach((pt, idx) => {
-        const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
-        const y = (h / 2) - (pt.lean / TELEMETRY_CONFIG.leanMaxDeg) * (h * 0.42);
-        if (idx === 0) waveCtx.moveTo(x, y);
-        else waveCtx.lineTo(x, y);
-      });
-      waveCtx.stroke();
-
-      waveCtx.strokeStyle = "#ff2a55";
-      waveCtx.lineWidth = 2;
-      waveCtx.beginPath();
-      waveHistory.forEach((pt, idx) => {
-        const x = (idx / (MAX_WAVE_POINTS - 1)) * w;
-        const y = h - Math.min(1, Math.abs(pt.g) / TELEMETRY_CONFIG.gMaxRange) * (h * 0.85) - 10;
-        if (idx === 0) waveCtx.moveTo(x, y);
-        else waveCtx.lineTo(x, y);
-      });
-      waveCtx.stroke();
-    }
-
-    // ================= LEAFLET GPS MAP =================
-    function getCartoTileUrl() {
-      const inputEl = document.getElementById("cartoApiKeyInput");
-      const key = (inputEl ? inputEl.value : (localStorage.getItem(STORAGE_CARTO_KEY) || "")).trim();
-      const baseUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-      return key ? `${baseUrl}?key=${encodeURIComponent(key)}` : baseUrl;
-    }
-
-    const map = L.map("map").setView([3.1579, 101.7116], 15);
-    let cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
-      attribution: "&copy; OpenStreetMap &copy; CARTO"
-    }).addTo(map);
-
-    function applyCartoApiKey() {
-      const inputEl = document.getElementById("cartoApiKeyInput");
-      const key = inputEl ? inputEl.value.trim() : "";
-      localStorage.setItem(STORAGE_CARTO_KEY, key);
-
-      if (cartoTileLayer && map.hasLayer(cartoTileLayer)) {
-        map.removeLayer(cartoTileLayer);
-      }
-      cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
-        attribution: "&copy; OpenStreetMap &copy; CARTO"
-      }).addTo(map);
-      showToast(key ? "CARTO_API_KEY disimpan & dikemas kini." : "CARTO_API_KEY dikosongkan.", "#00f0ff");
-    }
-
-    (function loadSavedCartoApiKey() {
-      const savedKey = localStorage.getItem(STORAGE_CARTO_KEY);
-      const inputEl = document.getElementById("cartoApiKeyInput");
-      if (savedKey && inputEl) {
-        inputEl.value = savedKey;
-        if (cartoTileLayer && map.hasLayer(cartoTileLayer)) {
-          map.removeLayer(cartoTileLayer);
-        }
-        cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
-          attribution: "&copy; OpenStreetMap &copy; CARTO"
-        }).addTo(map);
-      }
-    })();
-
-    const trackCoords = [];
-    const trackPolyline = L.polyline([], { color: "#00f0ff", weight: 4 }).addTo(map);
-    const riderMarker = L.circleMarker([3.1579, 101.7116], {
-      radius: 7, color: "#ff2a55", fillColor: "#ff2a55", fillOpacity: 1
-    }).addTo(map);
-
-    function updateMapLocation(lat, lng) {
-      const pos = [lat, lng];
-      trackCoords.push(pos);
-      trackPolyline.setLatLngs(trackCoords);
-      riderMarker.setLatLng(pos);
-      map.panTo(pos, { animate: true });
-    }
-
-    function clearTrack() {
-      trackCoords.length = 0;
-      trackPolyline.setLatLngs([]);
-    }
-
-    // ================= LAP TIMER =================
-    let lapRunning = false;
-    let lapStartTime = 0;
-    let lapElapsed = 0;
-    let lapInterval = null;
-    let lapCount = 0;
-
-    function formatMs(ms) {
-      const mins = Math.floor(ms / 60000);
-      const secs = Math.floor((ms % 60000) / 1000);
-      const centis = Math.floor((ms % 1000) / 10);
-      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(centis).padStart(2, "0")}`;
-    }
-
-    function toggleLapTimer() {
-      const btn = document.getElementById("btnLapToggle");
-      if (!lapRunning) {
-        lapRunning = true;
-        lapStartTime = Date.now() - lapElapsed;
-        btn.textContent = "⏸ PAUSE";
-        lapInterval = setInterval(() => {
-          lapElapsed = Date.now() - lapStartTime;
-          document.getElementById("lapDisplay").textContent = formatMs(lapElapsed);
-        }, 30);
-      } else {
-        lapRunning = false;
-        btn.textContent = "▶ RESUME";
-        clearInterval(lapInterval);
-      }
-    }
-
-    function recordLap() {
-      if (lapElapsed === 0) return;
-      lapCount++;
-      const hist = document.getElementById("lapHistory");
-      const entry = `Lap ${lapCount}: ${formatMs(lapElapsed)}`;
-      hist.textContent = lapCount === 1 ? entry : `${hist.textContent} | ${entry}`;
-      lapStartTime = Date.now();
-      lapElapsed = 0;
-      document.getElementById("lapDisplay").textContent = "00:00.00";
-    }
-
-    function resetLapTimer() {
-      lapRunning = false;
-      clearInterval(lapInterval);
-      lapElapsed = 0;
-      lapCount = 0;
-      document.getElementById("btnLapToggle").textContent = "▶ START";
-      document.getElementById("lapDisplay").textContent = "00:00.00";
-      document.getElementById("lapHistory").textContent = "Tiada rekod pusingan";
-    }
-  </script>
-</body>
-</html>
