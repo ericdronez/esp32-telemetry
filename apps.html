@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -153,11 +153,16 @@
     .update-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green)); transition: width 0.15s ease; }
     .update-warning-box { background: rgba(255, 171, 0, 0.14); border: 1px solid var(--accent-amber); color: var(--accent-amber); border-radius: 8px; padding: 10px 12px; font-size: 12px; font-weight: 800; text-align: center; margin-top: 8px; }
 
-    .wifi-connected-indicator { display: none; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px; background: rgba(0, 230, 118, 0.12); border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 13px; font-weight: 800; }
+    .wifi-connected-indicator {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 8px; background: rgba(0, 230, 118, 0.12);
+      border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 13px; font-weight: 800;
+    }
+    .wifi-connected-left { display: flex; align-items: center; gap: 10px; }
     .wifi-connected-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); flex-shrink: 0; }
 
     .scan-list { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-dark); max-height: 210px; overflow-y: auto; margin-top: 8px; }
-    .scan-item { padding: 11px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.15s; }
+    .scan-item { padding: 11px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.15s; gap: 8px; }
     .scan-item:last-child { border-bottom: none; }
     .scan-item:hover { background: rgba(0, 240, 255, 0.1); }
     .scan-item.selected { background: rgba(0, 240, 255, 0.18); border-left: 3px solid var(--accent-cyan); }
@@ -214,7 +219,7 @@
           <text id="vaLean" x="97" y="84" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="34">0°</text>
           <text x="95" y="100" text-anchor="middle" fill="#d8dde3" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="11" letter-spacing="0.5">LEAN ANGLE</text>
           <text id="vaSpeed" x="95" y="119" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="16">0</text>
-          <text x="95" y="137" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="15">km/j</text>
+          <text x="95" y="137" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="15">km/h</text>
         </svg>
       </div>
 
@@ -280,7 +285,7 @@
     <section class="visual-row">
       <div class="panel-box">
         <div class="panel-header">
-          <span class="panel-title">📈 LIVE TELEMETRY WAVEFORM (LEAN & G-FORCE)</span>
+          <span class="panel-title">📈 LIVE TELEMETRY WAVEFORM (LEAN &amp; G-FORCE)</span>
         </div>
         <canvas id="waveCanvas"></canvas>
       </div>
@@ -293,7 +298,7 @@
         <div id="map"></div>
         <div class="carto-key-box">
           <label for="cartoApiKeyInput">CARTO_API_KEY</label>
-          <input type="password" id="cartoApiKeyInput" class="carto-key-input" placeholder="Masukkan CARTO API Key" onkeydown="if(event.key==='Enter') applyCartoApiKey()" />
+          <input type="password" id="cartoApiKeyInput" class="carto-key-input" placeholder="Enter CARTO API Key" onkeydown="if(event.key==='Enter') applyCartoApiKey()" />
           <button class="btn btn-cyan" style="padding:5px 10px; font-size:11px;" onclick="applyCartoApiKey()">SAVE KEY</button>
         </div>
       </div>
@@ -310,7 +315,7 @@
         <button class="btn" onclick="recordLap()">🏁 LAP</button>
         <button class="btn btn-red" onclick="resetLapTimer()">↺ RESET</button>
       </div>
-      <div id="lapHistory" style="font-size:12px; color:var(--text-dim);">Tiada rekod pusingan</div>
+      <div id="lapHistory" style="font-size:12px; color:var(--text-dim);">No lap records</div>
     </section>
 
     <!-- BOTTOM METADATA & UPLOAD FIRMWARE BOX -->
@@ -328,46 +333,26 @@
     </section>
   </main>
 
-  <!-- MODAL 0: BLUETOOTH PERMISSION -->
-  <div class="modal-backdrop" id="blePermissionModal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3>🔐 KEBENARAN SISTEM BLUETOOTH</h3>
-        <button class="close-btn" onclick="closeBlePermissionModal()">&times;</button>
-      </div>
-      <p style="font-size:13px; color:var(--text-main); line-height:1.5; margin-bottom:10px;">
-        Aplikasi <b>Riding Telemetry</b> memohon kebenaran untuk mengakses sistem <b>Bluetooth</b> (dan <b>Lokasi/GPS</b> jika diminta oleh sistem Android) pada telefon anda bagi mengimbas serta menyambung ke peranti <b>ESP32</b>.
-      </p>
-      <p style="font-size:12px; color:var(--text-dim); line-height:1.45; margin-bottom:16px;">
-        Selepas menekan butang di bawah, dialog sistem Android akan terbuka untuk memilih peranti Bluetooth berdekatan. Pastikan halaman ini dibuka melalui <b>HTTPS</b> atau <b>localhost</b>.
-      </p>
-      <div style="display:flex; gap:8px;">
-        <button class="btn" style="flex:1; justify-content:center;" onclick="closeBlePermissionModal()">BATAL</button>
-        <button class="btn btn-cyan" style="flex:1; justify-content:center;" onclick="approveBleSystemAccess()">✅ BENARKAN & IMBAS</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 1: BLUETOOTH NEARBY DEVICE SCANNER -->
+  <!-- MODAL 1: BLUETOOTH NEARBY DEVICE POPUP (DIRECT SCAN & CONNECT) -->
   <div class="modal-backdrop" id="bleScanModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>📡 PERANTI BLUETOOTH SEKITAR</h3>
+        <h3>📡 NEARBY BLUETOOTH DEVICES</h3>
         <button class="close-btn" onclick="closeBleScannerModal()">&times;</button>
       </div>
       <p style="font-size:12px; color:var(--text-dim); margin-bottom:10px;">
-        Pilih peranti <b>ESP32 (MotoGP_Telemetry_C3)</b> daripada senarai peranti yang dikesan di sekitar telefon anda:
+        Select an <b>ESP32 (MotoGP_Telemetry_C3)</b> device below or scan nearby devices to connect directly:
       </p>
       <div style="display:flex; gap:8px; margin-bottom:10px;">
-        <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="requestBluetoothAccessAndScan()">🔄 IMBAS PERANTI SEKITAR</button>
-        <button class="btn" id="btnForgetSavedBle" onclick="forgetSavedBleDevice()" style="display:none;">🗑️ LUPA PERANTI</button>
+        <button class="btn btn-cyan" style="flex:1; justify-content:center;" id="btnStartDeviceScan" onclick="scanNearbyBluetoothDevices()">🔄 SCAN NEARBY DEVICES</button>
+        <button class="btn" id="btnForgetSavedBle" onclick="forgetSavedBleDevice()" style="display:none;">🗑️ FORGET DEVICE</button>
       </div>
       <div id="bleScanStatusText" style="font-size:12px; color:var(--accent-amber); margin-bottom:6px;">
-        Menunggu kebenaran & imbasan Bluetooth...
+        Ready to scan or connect to a nearby Bluetooth device.
       </div>
       <div class="scan-list" id="bleDeviceList">
         <div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">
-          Klik "Imbas Peranti Sekitar" untuk mencari ESP32 berdekatan.
+          No devices detected yet. Click "Scan Nearby Devices" to search for ESP32.
         </div>
       </div>
     </div>
@@ -381,45 +366,42 @@
         <button class="close-btn" onclick="closeSettingsModal()">&times;</button>
       </div>
 
+      <!-- SECTION 1: ONLY SCAN WIFI + WIFI CONNECTED STATUS + FORGOT WIFI PASSWORD -->
       <div style="margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <strong style="font-size:12px; color:var(--accent-cyan);">1. SAMBUNGAN WI-FI ESP32</strong>
-          <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <strong style="font-size:12px; color:var(--accent-cyan);">1. ESP32 WI-FI CONNECTION</strong>
+          <button class="btn btn-cyan" style="padding:5px 10px; font-size:11px;" onclick="requestEspWifiScan()">📡 SCAN WIFI</button>
         </div>
 
         <div id="wifiConnectedIndicator" class="wifi-connected-indicator">
-          <span class="wifi-connected-dot"></span>
-          <span id="wifiConnectedInfoText">Wifi Connected</span>
+          <div class="wifi-connected-left">
+            <span class="wifi-connected-dot"></span>
+            <span id="wifiConnectedInfoText">WIFI Connected</span>
+          </div>
+          <button class="btn btn-red" style="padding:4px 8px; font-size:10px;" onclick="forgotWifiPassword()">🗑️ FORGOT WIFI PASSWORD</button>
         </div>
 
-        <div id="wifiCredentialsForm">
-          <div class="form-group">
-            <label>Wi-Fi SSID</label>
-            <input type="text" id="cfgWifiSsid" class="form-control" placeholder="Nama Hotspot / Wi-Fi" />
-          </div>
-          <div class="form-group">
-            <label>Wi-Fi Password</label>
-            <input type="password" id="cfgWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" />
-          </div>
-          <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="saveWifiToEsp()">💾 HANTAR & SAMBUNG WI-FI</button>
+        <div id="savedWifiQuickBox" style="display:none; margin-top:8px;">
+          <button class="btn btn-red" style="width:100%; justify-content:center; font-size:11px;" onclick="forgotWifiPassword()">🗑️ FORGOT WIFI PASSWORD</button>
         </div>
       </div>
 
+      <!-- SECTION 2: MQTT SETTINGS -->
       <div>
         <strong style="font-size:12px; color:var(--accent-cyan); display:block; margin-bottom:8px;">2. EMQX CLOUD MQTT (AUTO BROKER)</strong>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div class="form-group">
             <label>MQTT Username</label>
-            <input type="text" id="cfgMqttUser" class="form-control" placeholder="Masukkan Username" />
+            <input type="text" id="cfgMqttUser" class="form-control" placeholder="Enter Username" />
           </div>
           <div class="form-group">
             <label>MQTT Password</label>
-            <input type="password" id="cfgMqttPass" class="form-control" placeholder="Masukkan Password" />
+            <input type="password" id="cfgMqttPass" class="form-control" placeholder="Enter Password" />
           </div>
         </div>
         <div class="form-group">
           <label>MQTT Topic</label>
-          <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" placeholder="Contoh: telemetry_ride" />
+          <input type="text" id="cfgMqttTopic" class="form-control" value="telemetry_ride" placeholder="Example: telemetry_ride" />
         </div>
         <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="connectToWeb()">🌐 CONNECT TO WEB</button>
         <button class="btn btn-red" style="width:100%; justify-content:center; margin-top:8px;" onclick="disconnectWifiSetup()">🔌 DISCONNECT</button>
@@ -427,34 +409,34 @@
     </div>
   </div>
 
-  <!-- MODAL 3: WIFI SCAN LIST -->
+  <!-- MODAL 3: WIFI SCAN LIST & PASSWORD POPUP -->
   <div class="modal-backdrop" id="wifiScanPopupModal" style="z-index: 2200;">
     <div class="modal" style="max-width: 420px;">
       <div class="modal-header">
-        <h3>📡 SENARAI WI-FI SEKITAR</h3>
+        <h3>📡 NEARBY WI-FI NETWORKS</h3>
         <button class="close-btn" onclick="closeWifiScanPopup()">&times;</button>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
-        <span id="wifiPopupStatusText" style="font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</span>
-        <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="requestEspWifiScan()">🔄 IMBAS SEMULA</button>
+        <span id="wifiPopupStatusText" style="font-size:12px; color:var(--accent-amber);">Scanning nearby Wi-Fi networks...</span>
+        <button class="btn btn-cyan" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="requestEspWifiScan()">🔄 RESCAN</button>
       </div>
       <div class="scan-list" id="wifiPopupListBox" style="max-height:200px; margin-bottom:12px;">
         <div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">
-          Menunggu senarai Wi-Fi daripada ESP32...
+          Waiting for Wi-Fi list from ESP32...
         </div>
       </div>
       <div id="wifiPopupConnectBox" style="display:none; border-top:1px solid var(--border); padding-top:12px;">
         <div class="form-group">
-          <label>Wi-Fi Terpilih (SSID)</label>
+          <label>Selected Wi-Fi (SSID)</label>
           <input type="text" id="popupWifiSsid" class="form-control" readonly />
         </div>
         <div class="form-group">
-          <label>Masukkan Password Wi-Fi</label>
-          <input type="password" id="popupWifiPass" class="form-control" placeholder="Kata laluan Wi-Fi" onkeydown="if(event.key==='Enter') connectFromWifiPopup()" />
+          <label>Enter Wi-Fi Password</label>
+          <input type="password" id="popupWifiPass" class="form-control" placeholder="Enter Wi-Fi password" onkeydown="if(event.key==='Enter') connectFromWifiPopup()" />
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="btn" style="flex:1; justify-content:center;" onclick="closeWifiScanPopup()">BATAL</button>
-          <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectFromWifiPopup()">🔌 SAMBUNG WI-FI</button>
+          <button class="btn" style="flex:1; justify-content:center;" onclick="closeWifiScanPopup()">CANCEL</button>
+          <button class="btn btn-green" style="flex:1; justify-content:center;" onclick="connectFromWifiPopup()">🔌 CONNECT WI-FI</button>
         </div>
       </div>
     </div>
@@ -468,7 +450,7 @@
         <button class="close-btn" id="btnCloseUploadModal" onclick="closeUploadFirmwareModal()">&times;</button>
       </div>
       <div class="form-group">
-        <label>Pilih Fail Firmware Baru (.bin)</label>
+        <label>Select New Firmware File (.bin)</label>
         <input type="file" id="firmwareFileInput" class="form-control" accept=".bin,application/octet-stream" onchange="onFirmwareFileSelected()" />
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -490,11 +472,11 @@
         </div>
       </div>
       <div id="selectedFirmwareInfo" style="font-size:12px; color:var(--text-dim); margin-bottom:12px; line-height:1.45;">
-        Versi Semasa ESP32: <b id="modalCurrentFwVer" style="color:var(--accent-cyan);">26.1.1</b><br/>
-        Tiada fail dipilih lagi.
+        Current ESP32 Version: <b id="modalCurrentFwVer" style="color:var(--accent-cyan);">26.1.1</b><br/>
+        No file selected yet.
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn" id="btnCancelUploadModal" style="flex:1; justify-content:center;" onclick="closeUploadFirmwareModal()">BATAL</button>
+        <button class="btn" id="btnCancelUploadModal" style="flex:1; justify-content:center;" onclick="closeUploadFirmwareModal()">CANCEL</button>
         <button class="btn btn-green" id="btnSubmitFirmware" style="flex:1; justify-content:center;" onclick="submitFirmwareUpload()">📤 SUBMIT</button>
       </div>
     </div>
@@ -514,7 +496,7 @@
         <div class="update-progress-fill" id="updatingProgressBar"></div>
       </div>
       <div id="updatingDetailText" style="font-size:12px; color:var(--text-dim); text-align:center;">
-        Menghantar blok binari ke ESP32...
+        Sending binary blocks to ESP32...
       </div>
       <div id="updatingScreenWarning" class="update-warning-box">
         ⚠️ Don't turn off your screen during updating
@@ -525,7 +507,7 @@
   <div id="toast"></div>
 
   <script>
-    // ================= TETAPAN EMQX BROKER YANG DITANAM AUTO =================
+    // ================= AUTO-EMBEDDED EMQX BROKER SETTINGS =================
     const AUTO_MQTT_HOST = "h38fd106.ala.asia-southeast1.emqxsl.com";
     const AUTO_MQTT_TLS_PORT = 8883;
     const AUTO_MQTT_WSS_PORT = 8084;
@@ -613,7 +595,7 @@
       const manifest = {
         name: "Riding Telemetry Cockpit Pro",
         short_name: "Riding Telemetry",
-        description: "Aplikasi Riding Telemetry ESP32 BLE & EMQX MQTT",
+        description: "Riding Telemetry ESP32 BLE & EMQX MQTT App",
         start_url: startUrl,
         scope: "./",
         display: "standalone",
@@ -656,7 +638,7 @@
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       refreshInstallButtonVisibility();
-      showToast("✅ Riding Telemetry berjaya dipasang sebagai aplikasi Android!", "#00e676", true);
+      showToast("✅ Riding Telemetry installed as an Android app!", "#00e676", true);
     });
 
     async function triggerAndroidInstall() {
@@ -664,38 +646,73 @@
         deferredInstallPrompt.prompt();
         const outcome = await deferredInstallPrompt.userChoice;
         if (outcome.outcome === 'accepted') {
-          showToast("Memasang aplikasi ke peranti Android...", "#00e676", true);
+          showToast("Installing app to Android device...", "#00e676", true);
           deferredInstallPrompt = null;
         }
         return;
       }
 
       if (!isChromeAndroid()) {
-        showToast("Untuk install App di Android, buka pautan ini guna Google Chrome, lalu pilih 'Add to Home screen' / 'Install app'.", "#ffab00", true);
+        showToast("To install on Android, open this link in Google Chrome and select 'Add to Home screen' / 'Install app'.", "#ffab00", true);
       } else {
-        showToast("Tekan menu Chrome (⋮) di atas kanan > 'Add to Home screen' atau 'Install app'.", "#00f0ff", true);
+        showToast("Tap Chrome menu (⋮) at top-right > 'Add to Home screen' or 'Install app'.", "#00f0ff", true);
       }
     }
 
-    // ================= BLE UUID CONSTANTS (SELARI DENGAN json - Copy.txt) =================
+    // ================= BLE UUID & STORAGE CONSTANTS =================
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHAR_TX_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     const CHAR_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
     const STORAGE_BLE_KEY = "motogp_saved_ble_device";
-    const STORAGE_BLE_PERM_KEY = "motogp_ble_system_perm_granted";
     const STORAGE_MQTT_KEY = "motogp_mqtt_cfg";
+    const STORAGE_WIFI_CRED_KEY = "motogp_saved_wifi_credentials";
     const STORAGE_CARTO_KEY = "carto_api_key";
 
     let bleDevice = null, bleServer = null, txChar = null, rxChar = null;
     let discoveredBleMap = new Map();
     let mqttClient = null;
-    let pendingBleActionAfterPerm = "OPEN_MODAL";
     let scannedWifiNetworks = [];
+    let pendingWifiCreds = null;
 
     const TELEMETRY_CONFIG = { leanMaxDeg: 90, gMaxRange: 3.0 };
     let maxLeftLean = 0, maxRightLean = 0, maxGyroLean = 0, topSpeed = 0;
     const waveHistory = [];
     const MAX_WAVE_POINTS = 100;
+
+    // ================= SAVED WIFI CREDENTIALS HELPERS =================
+    function getSavedWifiCredentials() {
+      try {
+        const raw = localStorage.getItem(STORAGE_WIFI_CRED_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveWifiCredentialsToStorage(ssid, pass) {
+      if (!ssid) return;
+      localStorage.setItem(STORAGE_WIFI_CRED_KEY, JSON.stringify({ ssid, pass }));
+      refreshSavedWifiButtons();
+    }
+
+    function refreshSavedWifiButtons() {
+      const saved = getSavedWifiCredentials();
+      const wifiPill = document.getElementById("wifiPill");
+      const isWifiActive = Boolean(wifiPill && wifiPill.classList.contains("active"));
+      const quickBox = document.getElementById("savedWifiQuickBox");
+      if (quickBox) {
+        quickBox.style.display = (!isWifiActive && saved && saved.ssid) ? "block" : "none";
+      }
+    }
+
+    function forgotWifiPassword() {
+      localStorage.removeItem(STORAGE_WIFI_CRED_KEY);
+      pendingWifiCreds = null;
+      const popupPass = document.getElementById("popupWifiPass");
+      if (popupPass) popupPass.value = "";
+      refreshSavedWifiButtons();
+      showToast("Saved Wi-Fi password removed from system.", "#ffab00", true);
+    }
 
     // ================= TOAST & WIFI UI HELPERS =================
     function hasActiveConnection() {
@@ -729,80 +746,30 @@
 
     function updateWifiConnectionUi(isConnected, ssid = "") {
       const wifiPill = document.getElementById("wifiPill");
-      const formEl = document.getElementById("wifiCredentialsForm");
       const indicatorEl = document.getElementById("wifiConnectedIndicator");
       const infoTextEl = document.getElementById("wifiConnectedInfoText");
+      const saved = getSavedWifiCredentials();
+      const activeSsid = ssid || (saved && saved.ssid) || "";
 
       if (isConnected) {
-        wifiPill.textContent = ssid ? `WIFI: ${ssid}` : "WIFI: ONLINE";
+        wifiPill.textContent = activeSsid ? `WIFI: ${activeSsid}` : "WIFI: ONLINE";
         wifiPill.classList.add("active");
-        if (formEl) formEl.style.display = "none";
         if (indicatorEl) indicatorEl.style.display = "flex";
-        if (infoTextEl) infoTextEl.textContent = ssid ? `Wifi Connected (${ssid})` : "Wifi Connected";
+        if (infoTextEl) infoTextEl.textContent = activeSsid ? `WIFI Connected (${activeSsid})` : "WIFI Connected";
       } else {
         wifiPill.textContent = "WIFI: OFFLINE";
         wifiPill.classList.remove("active");
-        if (formEl) formEl.style.display = "block";
         if (indicatorEl) indicatorEl.style.display = "none";
       }
+      refreshSavedWifiButtons();
     }
 
-    // ================= BLUETOOTH SCANNER & CONNECTION =================
-    function openBlePermissionModal(nextAction = "OPEN_MODAL") {
-      pendingBleActionAfterPerm = nextAction;
-      document.getElementById("blePermissionModal").classList.add("open");
-    }
-
-    function closeBlePermissionModal() {
-      document.getElementById("blePermissionModal").classList.remove("open");
-    }
-
-    function approveBleSystemAccess() {
-      localStorage.setItem(STORAGE_BLE_PERM_KEY, "1");
-      closeBlePermissionModal();
-      showToast("Kebenaran akses sistem Bluetooth dibenarkan.", "#00e676", true);
-
-      if (pendingBleActionAfterPerm === "SCAN_DIRECT") {
-        scanNearbyBluetoothDevices();
-      } else {
-        document.getElementById("bleScanModal").classList.add("open");
-        renderBleDeviceList();
-        scanNearbyBluetoothDevices();
-      }
-    }
-
-    async function checkSystemBluetoothPermissionStatus() {
-      try {
-        if (navigator.permissions && navigator.permissions.query) {
-          const perm = await navigator.permissions.query({ name: "bluetooth" });
-          if (perm && perm.state === "denied") return "denied";
-          if (perm && perm.state === "granted") return "granted";
-        }
-      } catch (e) {}
-      return localStorage.getItem(STORAGE_BLE_PERM_KEY) === "1" ? "granted" : "prompt";
-    }
-
+    // ================= DIRECT BLUETOOTH POPUP & CONNECTION =================
     async function openBleScannerModal() {
-      const permState = await checkSystemBluetoothPermissionStatus();
-      if (permState === "denied") {
-        showToast("Akses Bluetooth disekat oleh telefon. Aktifkan di Settings > Apps > Chrome > Permissions.", "#ff2a55", true);
-      }
-      if (permState !== "granted") {
-        openBlePermissionModal("OPEN_MODAL");
-        return;
-      }
       document.getElementById("bleScanModal").classList.add("open");
+      await loadPermittedBluetoothDevices();
       renderBleDeviceList();
-      scanNearbyBluetoothDevices();
-    }
-
-    async function requestBluetoothAccessAndScan() {
-      const permState = await checkSystemBluetoothPermissionStatus();
-      if (permState !== "granted") {
-        openBlePermissionModal("SCAN_DIRECT");
-        return;
-      }
-      scanNearbyBluetoothDevices();
+      await scanNearbyBluetoothDevices();
     }
 
     function closeBleScannerModal() {
@@ -814,7 +781,23 @@
       discoveredBleMap.clear();
       document.getElementById("btnForgetSavedBle").style.display = "none";
       renderBleDeviceList();
-      showToast("Memori peranti BLE dipadam.", "#ffab00", true);
+      showToast("Saved BLE device removed.", "#ffab00", true);
+    }
+
+    async function loadPermittedBluetoothDevices() {
+      try {
+        if (navigator.bluetooth && navigator.bluetooth.getDevices) {
+          const permittedDevices = await navigator.bluetooth.getDevices();
+          permittedDevices.forEach((dev) => {
+            discoveredBleMap.set(dev.id, {
+              id: dev.id,
+              name: dev.name || "MotoGP_Telemetry_C3",
+              rssi: null,
+              device: dev
+            });
+          });
+        }
+      } catch (e) {}
     }
 
     function renderBleDeviceList() {
@@ -828,20 +811,20 @@
         items.push({ id: savedObj.id, name: savedObj.name || "MotoGP_Telemetry_C3", rssi: null, saved: true, deviceRef: null });
       }
       discoveredBleMap.forEach((entry) => {
-        items.push({ id: entry.id, name: entry.name || "Peranti Tanpa Nama", rssi: entry.rssi, saved: savedObj && savedObj.id === entry.id, deviceRef: entry.device });
+        items.push({ id: entry.id, name: entry.name || "Unnamed Device", rssi: entry.rssi, saved: savedObj && savedObj.id === entry.id, deviceRef: entry.device });
       });
 
       if (items.length === 0) {
-        listEl.innerHTML = `<div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">Tiada peranti dikesan lagi. Pastikan Bluetooth & Lokasi (GPS) telefon diaktifkan.</div>`;
+        listEl.innerHTML = `<div class="scan-item" style="cursor:default; color:var(--text-dim); font-size:12px;">No devices detected yet. Ensure Bluetooth &amp; Location (GPS) are turned ON.</div>`;
         return;
       }
 
       listEl.innerHTML = items.map((item) => {
         const isEsp = (item.name || "").toLowerCase().includes("motogp") || (item.name || "").toLowerCase().includes("esp32");
         const badge = isEsp
-          ? `<span style="color:var(--accent-green); font-size:11px; font-weight:800;">ESP32 TELEMETRY</span>`
-          : `<span style="color:var(--text-dim); font-size:11px;">BLE DEVICE</span>`;
-        const rssiText = item.rssi !== null && item.rssi !== undefined ? ` • Isyarat: ${item.rssi} dBm` : (item.saved ? " • Disimpan dalam memori" : "");
+          ? `<span style="color:var(--accent-green); font-size:11px; font-weight:800;">CONNECT ESP32</span>`
+          : `<span style="color:var(--accent-cyan); font-size:11px; font-weight:700;">CONNECT</span>`;
+        const rssiText = item.rssi !== null && item.rssi !== undefined ? ` • Signal: ${item.rssi} dBm` : (item.saved ? " • Saved device" : "");
         return `<div class="scan-item" onclick="selectAndConnectBle('${item.id}')">
           <div>
             <div class="scan-item-title">${escapeHtmlStr(item.name)} ${item.saved ? "⭐" : ""}</div>
@@ -856,37 +839,37 @@
       const statusEl = document.getElementById("bleScanStatusText");
       const isSecureContext = window.isSecureContext || location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
       if (!isSecureContext) {
-        statusEl.textContent = "Web Bluetooth memerlukan HTTPS atau localhost.";
-        showToast("Sila buka halaman ini melalui HTTPS!", "#ff2a55", true);
+        statusEl.textContent = "Web Bluetooth requires HTTPS or localhost.";
+        showToast("Please open this page over HTTPS or localhost!", "#ff2a55", true);
         return;
       }
       if (!navigator.bluetooth) {
-        statusEl.textContent = "Pelayar ini tidak menyokong Web Bluetooth. Sila guna Google Chrome di Android.";
+        statusEl.textContent = "This browser does not support Web Bluetooth. Use Google Chrome.";
         return;
       }
 
-      statusEl.textContent = "🔍 Membuka pemilih peranti Bluetooth sistem Android...";
-      discoveredBleMap.clear();
+      statusEl.textContent = "🔍 Opening Bluetooth device chooser...";
       try {
-        if (navigator.bluetooth.getDevices) {
-          const permittedDevices = await navigator.bluetooth.getDevices();
-          permittedDevices.forEach((dev) => {
-            discoveredBleMap.set(dev.id, { id: dev.id, name: dev.name || "MotoGP_Telemetry_C3", rssi: null, device: dev });
-          });
-          renderBleDeviceList();
-        }
+        await loadPermittedBluetoothDevices();
+        renderBleDeviceList();
+
         const selectedDevice = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true,
           optionalServices: [SERVICE_UUID]
         });
         if (selectedDevice) {
-          discoveredBleMap.set(selectedDevice.id, { id: selectedDevice.id, name: selectedDevice.name || "ESP32_BLE_Device", rssi: null, device: selectedDevice });
+          discoveredBleMap.set(selectedDevice.id, {
+            id: selectedDevice.id,
+            name: selectedDevice.name || "ESP32_BLE_Device",
+            rssi: null,
+            device: selectedDevice
+          });
           renderBleDeviceList();
-          statusEl.textContent = `Peranti "${selectedDevice.name || 'ESP32'}" dipilih. Menyambung...`;
+          statusEl.textContent = `Selected "${selectedDevice.name || 'ESP32'}". Connecting...`;
           await connectToBleDeviceObject(selectedDevice);
         }
       } catch (err) {
-        statusEl.textContent = "Ralat / dibatalkan: " + err.message;
+        statusEl.textContent = "Scan cancelled or error: " + err.message;
       }
     }
 
@@ -897,23 +880,30 @@
         return;
       }
       try {
-        if (navigator.bluetooth.getDevices) {
+        if (navigator.bluetooth && navigator.bluetooth.getDevices) {
           const devs = await navigator.bluetooth.getDevices();
           const matched = devs.find(d => d.id === deviceId);
-          if (matched) { await connectToBleDeviceObject(matched); return; }
+          if (matched) {
+            await connectToBleDeviceObject(matched);
+            return;
+          }
         }
-        const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }], optionalServices: [SERVICE_UUID] });
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [SERVICE_UUID]
+        });
         await connectToBleDeviceObject(device);
       } catch (err) {
-        showToast("Gagal sambung BLE: " + err.message, "#ff2a55", true);
+        showToast("Failed to connect BLE: " + err.message, "#ff2a55", true);
       }
     }
 
     async function connectToBleDeviceObject(device) {
       const statusEl = document.getElementById("bleScanStatusText");
       try {
-        statusEl.textContent = `Menyambung ke ${device.name || 'ESP32'}...`;
+        statusEl.textContent = `Connecting to ${device.name || 'ESP32'}...`;
         bleDevice = device;
+        bleDevice.removeEventListener("gattserverdisconnected", onBleDisconnected);
         bleDevice.addEventListener("gattserverdisconnected", onBleDisconnected);
         bleServer = await bleDevice.gatt.connect();
         const service = await bleServer.getPrimaryService(SERVICE_UUID);
@@ -925,22 +915,22 @@
         localStorage.setItem(STORAGE_BLE_KEY, JSON.stringify({ id: bleDevice.id, name: bleDevice.name || "MotoGP_Telemetry_C3" }));
         updateBleUiState(true, bleDevice.name || "ESP32");
         closeBleScannerModal();
-        showToast("✅ Berjaya disambung ke " + (bleDevice.name || "ESP32"), "#00e676", true);
+        showToast("✅ Connected to " + (bleDevice.name || "ESP32"), "#00e676", true);
         setTimeout(() => sendBleCmd({ cmd: "GET_STATUS" }), 400);
       } catch (err) {
-        statusEl.textContent = "Gagal sambung GATT: " + err.message;
+        statusEl.textContent = "GATT connection failed: " + err.message;
       }
     }
 
     function disconnectBleManual() {
       if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
       onBleDisconnected();
-      showToast("Sambungan BLE diputuskan.", "#ffab00", true);
+      showToast("BLE connection disconnected.", "#ffab00", true);
     }
 
     function onBleDisconnected() {
       updateBleUiState(false);
-      if (isFirmwareUpdating) finishFirmwareUpdateResult(false, "Sambungan BLE terputus semasa proses kemas kini.");
+      if (isFirmwareUpdating) finishFirmwareUpdateResult(false, "BLE connection lost during firmware update.");
       syncToastVisibilityWithConnection();
     }
 
@@ -963,7 +953,7 @@
 
     async function sendBleCmd(obj) {
       if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55", true);
+        showToast("Please connect BLE to ESP32 first!", "#ff2a55", true);
         return false;
       }
       const encoder = new TextEncoder();
@@ -1044,11 +1034,11 @@
       const file = input && input.files && input.files[0];
 
       if (!file) {
-        infoEl.innerHTML = `Versi Semasa ESP32: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>Tiada fail dipilih lagi.`;
+        infoEl.innerHTML = `Current ESP32 Version: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>No file selected yet.`;
         return;
       }
       const sizeKb = (file.size / 1024).toFixed(1);
-      infoEl.innerHTML = `Versi Semasa ESP32: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>Fail: <b style="color:var(--accent-green);">${escapeHtmlStr(file.name)}</b> (${sizeKb} KB)`;
+      infoEl.innerHTML = `Current ESP32 Version: <b style="color:var(--accent-cyan);">${escapeHtmlStr(espFirmwareVersion)}</b><br/>File: <b style="color:var(--accent-green);">${escapeHtmlStr(file.name)}</b> (${sizeKb} KB)`;
     }
 
     function setUpdatingModalPercent(pct, detailMsg = "") {
@@ -1072,7 +1062,7 @@
       isFirmwareUpdating = false;
       setUpdatingModalPercent(
         success ? 100 : 0,
-        success ? (willReboot ? "ESP32 sedang but semula automatik..." : "Selesai.") : (reason || "Gagal.")
+        success ? (willReboot ? "ESP32 is rebooting automatically..." : "Completed.") : (reason || "Failed.")
       );
 
       setTimeout(() => {
@@ -1111,7 +1101,7 @@
       const file = fileInput && fileInput.files && fileInput.files[0];
 
       if (!file) {
-        showToast("Sila pilih fail firmware (.bin) dahulu sebelum menekan SUBMIT!", "#ffab00", true);
+        showToast("Please select a firmware (.bin) file first before clicking SUBMIT!", "#ffab00", true);
         return;
       }
 
@@ -1119,7 +1109,7 @@
       const useMqtt = Boolean(mqttClient && mqttClient.connected);
 
       if (!useBle && !useMqtt) {
-        showToast("Sila sambung BLE atau MQTT dahulu sebelum muat naik firmware.", "#ff2a55", true);
+        showToast("Please connect BLE or MQTT first before uploading firmware.", "#ff2a55", true);
         return;
       }
 
@@ -1133,7 +1123,7 @@
       document.getElementById("updatingModalTitle").textContent = "UPDATING";
       document.getElementById("updatingStatusText").textContent = "UPDATING FIRMWARE...";
       document.getElementById("updatingScreenWarning").textContent = "⚠️ Don't turn off your screen during updating";
-      setUpdatingModalPercent(1, `Membaca ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`);
+      setUpdatingModalPercent(1, `Reading ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`);
       document.getElementById("updatingProgressModal").classList.add("open");
 
       try {
@@ -1176,14 +1166,14 @@
 
           sentBytes += slice.length;
           const pct = Math.min(97, Math.round((sentBytes / totalSize) * 97));
-          setUpdatingModalPercent(pct, `Blok ${chunkIndex + 1}/${totalChunks} (${sentBytes}/${totalSize} bytes)`);
+          setUpdatingModalPercent(pct, `Block ${chunkIndex + 1}/${totalChunks} (${sentBytes}/${totalSize} bytes)`);
 
           if (chunkDelayMs > 0) await sleepMs(chunkDelayMs);
         }
 
         if (otaAbortController) throw new Error("OTA stream aborted");
 
-        setUpdatingModalPercent(99, "Mengesahkan imej binari & commit pada ESP32...");
+        setUpdatingModalPercent(99, "Verifying binary image & committing on ESP32...");
 
         await dispatchOtaPayload(JSON.stringify({
           cmd: "OTA_END",
@@ -1194,7 +1184,7 @@
 
         otaEspTimeoutTimer = setTimeout(() => {
           if (isFirmwareUpdating) {
-            finishFirmwareUpdateResult(false, "Tiada pengesahan akhir OTA daripada ESP32.");
+            finishFirmwareUpdateResult(false, "No final OTA confirmation received from ESP32.");
           }
         }, OTA_STREAM_CONFIG.ackTimeoutMs);
       } catch (err) {
@@ -1203,7 +1193,10 @@
     }
 
     // ================= WIFI SETUP & POP-UP WIFI SCANNER FUNCTIONS =================
-    function openSettingsModal() { document.getElementById("settingsModal").classList.add("open"); }
+    function openSettingsModal() {
+      refreshSavedWifiButtons();
+      document.getElementById("settingsModal").classList.add("open");
+    }
     function closeSettingsModal() { document.getElementById("settingsModal").classList.remove("open"); }
     function closeWifiScanPopup() { document.getElementById("wifiScanPopupModal").classList.remove("open"); }
 
@@ -1220,16 +1213,16 @@
       const listBox = document.getElementById("wifiPopupListBox");
 
       if (!rxChar || !bleDevice || !bleDevice.gatt.connected) {
-        statusTxt.textContent = "⚠️ BLE belum disambungkan ke ESP32.";
+        statusTxt.textContent = "⚠️ BLE is not connected to ESP32.";
         statusTxt.style.color = "var(--accent-red)";
-        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Sila sambung BLE ke ESP32 dahulu untuk mengimbas rangkaian Wi-Fi sekitar.</div>`;
-        showToast("Sila sambung BLE ke ESP32 dahulu!", "#ff2a55", true);
+        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Please connect BLE to ESP32 first to scan nearby Wi-Fi networks.</div>`;
+        showToast("Please connect BLE to ESP32 first!", "#ff2a55", true);
         return;
       }
 
-      statusTxt.textContent = "🔍 Mengimbas rangkaian Wi-Fi sekitar...";
+      statusTxt.textContent = "🔍 Scanning nearby Wi-Fi networks...";
       statusTxt.style.color = "var(--accent-amber)";
-      listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
+      listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Scanning nearby Wi-Fi networks...</div>`;
       await sendBleCmd({ cmd: "SCAN_WIFI" });
     }
 
@@ -1240,13 +1233,13 @@
       const statusTxt = document.getElementById("wifiPopupStatusText");
 
       if (!scannedWifiNetworks.length) {
-        statusTxt.textContent = "Tiada rangkaian Wi-Fi ditemui.";
+        statusTxt.textContent = "No Wi-Fi networks found.";
         statusTxt.style.color = "var(--accent-amber)";
-        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">Tiada Wi-Fi ditemui. Tekan 'Imbas Semula' untuk cuba lagi.</div>`;
+        listBox.innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--text-dim);">No Wi-Fi found. Click 'Rescan' to try again.</div>`;
         return;
       }
 
-      statusTxt.textContent = `Pilih rangkaian Wi-Fi di bawah (${scannedWifiNetworks.length} ditemui):`;
+      statusTxt.textContent = `Select a Wi-Fi network below (${scannedWifiNetworks.length} found):`;
       statusTxt.style.color = "var(--accent-cyan)";
       listBox.innerHTML = scannedWifiNetworks.map((n, idx) => `<div class="scan-item" id="wifiScanItem_${idx}" onclick="selectWifiFromPopup(${idx})">
         <span class="scan-item-title">${escapeHtmlStr(n.s)}</span>
@@ -1262,10 +1255,10 @@
         if (el) el.classList.toggle("selected", idx === index);
       });
       document.getElementById("popupWifiSsid").value = net.s;
-      document.getElementById("cfgWifiSsid").value = net.s;
       const passInput = document.getElementById("popupWifiPass");
-      passInput.value = "";
-      passInput.placeholder = net.e ? "Masukkan kata laluan Wi-Fi" : "Rangkaian terbuka (biarkan kosong jika tiada password)";
+      const saved = getSavedWifiCredentials();
+      passInput.value = (saved && saved.ssid === net.s && saved.pass) ? saved.pass : "";
+      passInput.placeholder = net.e ? "Enter Wi-Fi password" : "Open network (leave blank if no password)";
       document.getElementById("wifiPopupConnectBox").style.display = "block";
       setTimeout(() => passInput.focus(), 60);
     }
@@ -1274,27 +1267,15 @@
       const ssid = document.getElementById("popupWifiSsid").value.trim();
       const pass = document.getElementById("popupWifiPass").value;
       if (!ssid) {
-        showToast("Sila pilih rangkaian Wi-Fi terlebih dahulu!", "#ff2a55", true);
+        showToast("Please select a Wi-Fi network first!", "#ff2a55", true);
         return;
       }
-      document.getElementById("cfgWifiSsid").value = ssid;
-      document.getElementById("cfgWifiPass").value = pass;
+      pendingWifiCreds = { ssid, pass };
       const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
       if (ok) {
-        showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff", true);
+        showToast("Sending Wi-Fi credentials to ESP32...", "#00f0ff", true);
         closeWifiScanPopup();
       }
-    }
-
-    async function saveWifiToEsp() {
-      const ssid = document.getElementById("cfgWifiSsid").value.trim();
-      const pass = document.getElementById("cfgWifiPass").value;
-      if (!ssid) {
-        showToast("Sila masukkan nama Wi-Fi (SSID)!", "#ff2a55", true);
-        return;
-      }
-      const ok = await sendBleCmd({ cmd: "SET_WIFI", ssid, pass });
-      if (ok) showToast("Menghantar tetapan Wi-Fi ke ESP32...", "#00f0ff", true);
     }
 
     async function connectToWeb() {
@@ -1315,10 +1296,10 @@
           const ok = await sendBleCmd({ cmd: "SET_MQTT", broker, port, user, pass, topic });
           if (ok) {
             sentToEsp = true;
-            showToast("📡 Tetapan MQTT dihantar ke ESP32 & menyambung ke Web...", "#00f0ff", true);
+            showToast("📡 MQTT settings sent to ESP32 & connecting to Web...", "#00f0ff", true);
           }
         } catch (err) {
-          showToast("⚠️ Gagal hantar ke ESP32 (" + err.message + "), menyambung ke Web...", "#ffab00", true);
+          showToast("⚠️ Failed to send to ESP32 (" + err.message + "), connecting to Web...", "#ffab00", true);
         }
       }
       connectWebMqtt(sentToEsp);
@@ -1349,7 +1330,7 @@
         mqttClient.subscribe(topic);
         mqttClient.subscribe(`${topic}/ota_status`);
         closeSettingsModal();
-        showToast(sentToEsp ? "✅ Dihantar ke ESP32 & Web Cockpit LIVE di EMQX MQTT!" : "🌐 Web Cockpit bersambung ke EMQX MQTT!", "#00e676", true);
+        showToast(sentToEsp ? "✅ Sent to ESP32 & Web Cockpit LIVE on EMQX MQTT!" : "🌐 Web Cockpit connected to EMQX MQTT!", "#00e676", true);
       });
 
       mqttClient.on("message", (_t, payload) => {
@@ -1359,7 +1340,7 @@
       });
 
       mqttClient.on("error", (err) => {
-        showToast("Ralat Web MQTT: " + err.message, "#ff2a55", true);
+        showToast("Web MQTT Error: " + err.message, "#ff2a55", true);
       });
     }
 
@@ -1379,16 +1360,18 @@
 
     (function loadSavedMqttConfig() {
       const raw = localStorage.getItem(STORAGE_MQTT_KEY);
-      if (!raw) return;
-      try {
-        const cfg = JSON.parse(raw);
-        if (cfg.user) document.getElementById("cfgMqttUser").value = cfg.user;
-        if (cfg.pass) document.getElementById("cfgMqttPass").value = cfg.pass;
-        if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
-      } catch (e) {}
+      if (raw) {
+        try {
+          const cfg = JSON.parse(raw);
+          if (cfg.user) document.getElementById("cfgMqttUser").value = cfg.user;
+          if (cfg.pass) document.getElementById("cfgMqttPass").value = cfg.pass;
+          if (cfg.topic) document.getElementById("cfgMqttTopic").value = cfg.topic;
+        } catch (e) {}
+      }
+      refreshSavedWifiButtons();
     })();
 
-    // ================= HANDLE INCOMING BLE / MQTT DATA (SELARI DENGAN json - Copy.txt) =================
+    // ================= HANDLE INCOMING BLE / MQTT DATA =================
     function handleBleNotification(event) {
       const decoder = new TextDecoder();
       processIncomingJson(decoder.decode(event.target.value));
@@ -1413,10 +1396,10 @@
           }
           finishFirmwareUpdateResult(true, "", Boolean(data.rebooting));
         } else if (data.status === "FAILED") {
-          finishFirmwareUpdateResult(false, data.msg || "ESP32 melaporkan gagal kemas kini.");
+          finishFirmwareUpdateResult(false, data.msg || "ESP32 reported update failure.");
         } else if (data.status === "PROGRESS" && isFirmwareUpdating) {
           const p = parseFloat(data.progress ?? 0) || 0;
-          setUpdatingModalPercent(p, data.msg || "Sedang menulis blok binari ke ESP32...");
+          setUpdatingModalPercent(p, data.msg || "Writing binary blocks to ESP32...");
         }
         return;
       }
@@ -1435,17 +1418,26 @@
       } else if (data.type === "WIFI_SCAN_START") {
         document.getElementById("wifiScanPopupModal").classList.add("open");
         const statusTxt = document.getElementById("wifiPopupStatusText");
-        statusTxt.textContent = "🔍 ESP32 sedang mengimbas rangkaian Wi-Fi sekitar...";
+        statusTxt.textContent = "🔍 ESP32 is scanning nearby Wi-Fi networks...";
         statusTxt.style.color = "var(--accent-amber)";
-        document.getElementById("wifiPopupListBox").innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Mengimbas rangkaian Wi-Fi sekitar...</div>`;
+        document.getElementById("wifiPopupListBox").innerHTML = `<div class="scan-item" style="cursor:default; font-size:12px; color:var(--accent-amber);">Scanning nearby Wi-Fi networks...</div>`;
       } else if (data.type === "WIFI_LIST") {
         renderWifiList(data.networks || []);
       } else if (data.type === "WIFI_CONNECTING") {
-        showToast("ESP32 menyambung ke Wi-Fi: " + (data.ssid || ""), "#ffab00", true);
+        showToast("ESP32 connecting to Wi-Fi: " + (data.ssid || ""), "#ffab00", true);
       } else if (data.type === "WIFI_CONNECTED") {
-        updateWifiConnectionUi(true, data.ssid || "");
+        const connectedSsid = data.ssid || (pendingWifiCreds && pendingWifiCreds.ssid) || "";
+        if (pendingWifiCreds && (!data.ssid || pendingWifiCreds.ssid === data.ssid)) {
+          saveWifiCredentialsToStorage(pendingWifiCreds.ssid, pendingWifiCreds.pass);
+        } else if (connectedSsid) {
+          const existing = getSavedWifiCredentials();
+          saveWifiCredentialsToStorage(connectedSsid, (existing && existing.ssid === connectedSsid) ? existing.pass : "");
+        }
+        pendingWifiCreds = null;
+
+        updateWifiConnectionUi(true, connectedSsid);
         closeWifiScanPopup();
-        showToast("✅ Wi-Fi ESP32 Connected! Beralih ke MQTT...", "#00e676", true);
+        showToast("✅ WIFI Connected! Switching to MQTT...", "#00e676", true);
         if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
           bleDevice.gatt.disconnect();
         }
@@ -1453,8 +1445,9 @@
         if (data.topic) document.getElementById("cfgMqttTopic").value = data.topic;
         connectWebMqtt();
       } else if (data.type === "WIFI_FAILED") {
+        pendingWifiCreds = null;
         updateWifiConnectionUi(false);
-        showToast("❌ Gagal sambung Wi-Fi pada ESP32!", "#ff2a55", true);
+        showToast("❌ Failed to connect Wi-Fi on ESP32!", "#ff2a55", true);
       } else if (data.type === "MQTT_CONNECTED") {
         const mqttPill = document.getElementById("mqttPill");
         mqttPill.textContent = "MQTT: ONLINE";
@@ -1750,7 +1743,7 @@
       cartoTileLayer = L.tileLayer(getCartoTileUrl(), {
         attribution: "© OpenStreetMap © CARTO"
       }).addTo(map);
-      showToast(key ? "CARTO_API_KEY disimpan & dikemas kini." : "CARTO_API_KEY dikosongkan.", "#00f0ff", true);
+      showToast(key ? "CARTO_API_KEY saved & updated." : "CARTO_API_KEY cleared.", "#00f0ff", true);
     }
 
     (function loadSavedCartoApiKey() {
@@ -1831,18 +1824,8 @@
       lapCount = 0;
       document.getElementById("btnLapToggle").textContent = "▶ START";
       document.getElementById("lapDisplay").textContent = "00:00.00";
-      document.getElementById("lapHistory").textContent = "Tiada rekod pusingan";
+      document.getElementById("lapHistory").textContent = "No lap records";
     }
   </script>
 </body>
 </html>
-```
-
-### Ringkasan Pembaikan yang Dilakukan:
-1. **Penyusunan Semula & Penutupan Tag HTML/CSS/JS yang Terpotong:** Memulihkan struktur penuh `index.html` daripada penduaan teks serta tag `<style>`, `<div class="modal-backdrop">`, `<script>`, `</body>`, dan `</html>` yang terputus.
-2. **Pemulihan CDN & URL Peta:** Memperbaiki pautan penuh pustaka **Leaflet** (`leaflet@1.9.4`), **MQTT.js** (`mqtt@5.10.1`), `http://www.w3.org/2000/svg` untuk segmen tolok SVG MotoGP, dan templat *tile* CARTO (`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png`).
-3. **Penyelarasan Penuh dengan Firmware ESP32 (`json - Copy.txt`):**
-   * Menambah penunjuk status **RTC (`rtcPill`)** dan paparan masa masa nyata **DS3231 (`datetime`)** daripada JSON ESP32.
-   * Mengendalikan mesej `MQTT_FAILED` (`rc`) dan status `rtc` / `sd` / `log_file` dalam `STATUS_INFO` serta `DATA`.
-   * Menyelaraskan penghantaran arahan BLE supaya menggunakan `writeValueWithoutResponse` (selari dengan sifat ciri `NIMBLE_PROPERTY::WRITE_NR` dalam kod ESP32) dan membuang arahan `DISCONNECT_WIFI` yang tidak wujud dalam *firmware*.
-   * Memperbaiki semua *template literal* (`\${...}`) dan fungsi `escapeHtmlStr` yang rosak akibat penyalinan sebelumnya.
