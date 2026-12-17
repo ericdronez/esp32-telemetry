@@ -136,8 +136,9 @@
         <button class="btn-sim" id="btnSim" onclick="toggleCsvPlayback()">▶ Simulate Ride</button>
 
         <label>Speed:</label>
-        <select id="playbackSpeed">
-            <option value="1" selected>1x</option>
+        <select id="playbackSpeed" onchange="onPlaybackSpeedChange()">
+            <option value="realtime" selected>Realtime</option>
+            <option value="1">1x</option>
             <option value="2">2x</option>
             <option value="4">4x</option>
         </select>
@@ -251,39 +252,16 @@
                                 <stop offset="100%" stop-color="#07090b"/>
                             </radialGradient>
                             <linearGradient id="compBarMetal" x1="0%" y1="0%" x2="0%" y2="100%">
-                                <stop offset="0%" stop-color="#2d3238"/>
-                                <stop offset="50%" stop-color="#131619"/>
-                                <stop offset="100%" stop-color="#080a0c"/>
+                                <stop offset="0%" stop-color="#6c757d"/>
+                                <stop offset="50%" stop-color="#343a40"/>
+                                <stop offset="100%" stop-color="#1b1f23"/>
                             </linearGradient>
-                            <filter id="compRedGlow" x="-20%" y="-20%" width="140%" height="140%">
-                                <feGaussianBlur stdDeviation="2.5" result="blur"/>
-                                <feMerge>
-                                    <feMergeNode in="blur"/>
-                                    <feMergeNode in="SourceGraphic"/>
-                                </feMerge>
-                            </filter>
                         </defs>
-
-                        <!-- Outer Dark Metallic Bezel -->
-                        <path d="M 32 108 A 88 88 0 0 1 208 108 Z" fill="url(#compDomeBg)" stroke="#4c535e" stroke-width="3"/>
-                        <path d="M 38 108 A 82 82 0 0 1 202 108" fill="none" stroke="#1f2329" stroke-width="2"/>
-
-                        <!-- Dynamic Color Wedge Segments (0° Upright -> 40° Scooter -> 50° Street -> 55° Super Sport -> 61° SBK -> 64°+ MotoGP) -->
+                        <path d="M 32 106 A 88 88 0 0 1 208 106 Z" fill="url(#compDomeBg)" stroke="#495057" stroke-width="2"/>
                         <g id="compArcSegments"></g>
-
-                        <!-- Reference Benchmark Tick Lines (0°, 40°, 50°, 55°, 61°, 64°) -->
                         <g id="compBenchmarkTicks"></g>
-
-                        <!-- Glossy Dome Highlight -->
-                        <path d="M 48 92 A 74 62 0 0 1 192 92 A 84 44 0 0 0 48 92 Z" fill="rgba(255,255,255,0.08)"/>
-
-                        <!-- Center Digital Degree Readout -->
-                        <text id="compDegreeVal" x="122" y="96" text-anchor="middle" fill="#ff2a2a" filter="url(#compRedGlow)" font-family="Segoe UI, Arial Black, sans-serif" font-weight="900" font-style="italic" font-size="34">0°</text>
-
-                        <!-- Bottom Metallic LEAN ANGLE Plinth -->
-                        <rect x="24" y="106" width="192" height="24" rx="2" fill="url(#compBarMetal)" stroke="#4c535e" stroke-width="1.5"/>
-                        <line x1="25" y1="107" x2="215" y2="107" stroke="#8e98a8" stroke-width="1"/>
-                        <text x="120" y="122" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="11" letter-spacing="1.5">LEAN ANGLE</text>
+                        <rect x="24" y="104" width="192" height="10" rx="3" fill="url(#compBarMetal)" stroke="#6c757d" stroke-width="1"/>
+                        <text id="compDegreeVal" x="120" y="96" text-anchor="middle" fill="#8ce02c" font-family="Consolas, Arial, sans-serif" font-weight="800" font-size="22">0°</text>
                     </svg>
 
                     <!-- Active Gyro Level Indicator Bar -->
@@ -402,8 +380,6 @@
             const degEl = document.getElementById('compDegreeVal');
             degEl.textContent = roundedDeg + '°';
 
-            // Determine Gyro Lean Level based on MotoGP Lean Angle Comparison benchmarks
-            // 0° Upright | 40° Scooter | 50° Street Bike | 55° Super Sport | 61° SBK | 64°+ MotoGP
             let levelLabel = '0° UPRIGHT';
             let levelColor = '#8ce02c';
 
@@ -442,20 +418,17 @@
             arcContainer.innerHTML = '';
             ticksContainer.innerHTML = '';
 
-            // Dome geometry: cx=120, cy=106, rInner=44, rOuter=78
-            // Maps 0° (top -90°) to 90° (horizontal 0° right or -180° left)
             const cx = 120, cy = 106, rInner = 44, rOuter = 78;
             const zones = [
-                { from: 0,  to: 40, color: '#9ee826' }, // Upright -> Scooter
-                { from: 40, to: 50, color: '#ffd51e' }, // Scooter -> Street Bike
-                { from: 50, to: 55, color: '#ff9e1b' }, // Street Bike -> Super Sport
-                { from: 55, to: 61, color: '#ff641e' }, // Super Sport -> SBK
-                { from: 61, to: 64, color: '#ff3b22' }, // SBK -> MotoGP
-                { from: 64, to: 90, color: '#e61919' }  // MotoGP Zone (64°+)
+                { from: 0,  to: 40, color: '#9ee826' },
+                { from: 40, to: 50, color: '#ffd51e' },
+                { from: 50, to: 55, color: '#ff9e1b' },
+                { from: 55, to: 61, color: '#ff641e' },
+                { from: 61, to: 64, color: '#ff3b22' },
+                { from: 64, to: 90, color: '#e61919' }
             ];
 
             zones.forEach(z => {
-                // Dim background track wedge
                 const bgPath = createDomeWedge(cx, cy, rInner, rOuter, z.from, z.to, isLeft);
                 const bgEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                 bgEl.setAttribute('d', bgPath);
@@ -463,7 +436,6 @@
                 bgEl.setAttribute('fill-opacity', '0.14');
                 arcContainer.appendChild(bgEl);
 
-                // Active lit wedge up to current absLean
                 if (absLean > z.from) {
                     const activeEnd = Math.min(absLean, z.to);
                     const litPath = createDomeWedge(cx, cy, rInner, rOuter, z.from, activeEnd, isLeft);
@@ -475,7 +447,6 @@
                 }
             });
 
-            // Draw crisp benchmark lines for 0°, 40°, 50°, 55°, 61°, 64°
             const marks = [0, 40, 50, 55, 61, 64];
             marks.forEach(deg => {
                 const ang = isLeft ? (-90 - deg) : (-90 + deg);
@@ -494,7 +465,6 @@
                 ticksContainer.appendChild(line);
             });
 
-            // Red pointer pip on outer rim at current angle
             if (absLean > 0.5) {
                 const curAng = isLeft ? (-90 - absLean) : (-90 + absLean);
                 const rad = curAng * Math.PI / 180;
@@ -523,12 +493,13 @@
             return `M ${x1Out.toFixed(1)} ${y1Out.toFixed(1)} A ${rOut} ${rOut} 0 0 1 ${x2Out.toFixed(1)} ${y2Out.toFixed(1)} L ${x2In.toFixed(1)} ${y2In.toFixed(1)} A ${rIn} ${rIn} 0 0 0 ${x1In.toFixed(1)} ${y1In.toFixed(1)} Z`;
         }
 
-        // Generate default sample ride data (reaches full 90° so Max Left/Right matches the 64°-90° red zone)
+        // Generate default sample ride data
         function generateSampleCsvData() {
             const rows = [];
             for (let i = 0; i < 250; i++) {
                 const t = i * 0.12;
                 rows.push({
+                    timeMs: i * 100,
                     time: (i * 0.1).toFixed(1),
                     lat: 3.157900 + Math.sin(t) * 0.0028,
                     lng: 101.711600 + Math.cos(t) * 0.0038,
@@ -562,27 +533,45 @@
             if (lines.length < 2) return;
             const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
             const findCol = (keys) => headers.findIndex(h => keys.some(k => h.includes(k)));
-
             const exactCol = (names) => headers.findIndex(h => names.includes(h));
-            const idxTime  = findCol(['time', 'timestamp']);
-            // Exact matches prevent lat_g/lon_g from being mistaken for GPS coordinates.
-            const idxLat   = exactCol(['lat', 'latitude']);
-            const idxLng   = exactCol(['lng', 'lon', 'longitude']);
-            const idxSpeed = findCol(['speed']);
-            const idxLean  = findCol(['lean', 'roll', 'bank']);
-            const idxPitch = findCol(['pitch']);
-            const idxG     = findCol(['gforce', 'g_force', 'accel']);
-            const idxLatG  = exactCol(['lat_g', 'lateral_g']);
-            const idxLonG  = exactCol(['lon_g', 'long_g', 'longitudinal_g']);
+
+            const idxTimeMs = exactCol(['time_ms', 'millis', 'ms']);
+            const idxTime   = findCol(['time', 'timestamp', 'datetime']);
+            const idxLat    = exactCol(['lat', 'latitude']);
+            const idxLng    = exactCol(['lng', 'lon', 'longitude']);
+            const idxSpeed  = findCol(['speed']);
+            const idxLean   = findCol(['lean', 'roll', 'bank']);
+            const idxPitch  = findCol(['pitch']);
+            const idxG      = findCol(['gforce', 'g_force', 'accel', 'totalg']);
+            const idxLatG   = exactCol(['latg', 'lat_g', 'lateral_g']);
+            const idxLonG   = exactCol(['long', 'lon_g', 'long_g', 'longitudinal_g']);
 
             const parsed = [];
             for (let i = 1; i < lines.length; i++) {
                 const cols = lines[i].split(',').map(c => c.trim());
                 if (cols.length < 2) continue;
+
                 const latG = idxLatG >= 0 ? (parseFloat(cols[idxLatG]) || 0) : 0;
                 const lonG = idxLonG >= 0 ? (parseFloat(cols[idxLonG]) || 0) : 0;
                 const explicitG = idxG >= 0 ? parseFloat(cols[idxG]) : NaN;
+
+                // Ekstrak nilai milisaat sebenar untuk mod Realtime
+                let rawMs = NaN;
+                if (idxTimeMs >= 0) {
+                    rawMs = parseFloat(cols[idxTimeMs]);
+                } else if (idxTime >= 0) {
+                    const numVal = parseFloat(cols[idxTime]);
+                    if (!isNaN(numVal) && !cols[idxTime].includes(':') && !cols[idxTime].includes('/')) {
+                        rawMs = numVal > 10000 ? numVal : numVal * 1000;
+                    } else {
+                        const dtParsed = Date.parse(cols[idxTime]);
+                        if (!isNaN(dtParsed)) rawMs = dtParsed;
+                    }
+                }
+                if (isNaN(rawMs)) rawMs = i * 100;
+
                 parsed.push({
+                    timeMs: rawMs,
                     time: idxTime >= 0 ? cols[idxTime] : (i * 0.1).toFixed(1),
                     lat: idxLat >= 0 ? parseFloat(cols[idxLat]) || 0 : 0,
                     lng: idxLng >= 0 ? parseFloat(cols[idxLng]) || 0 : 0,
@@ -599,14 +588,58 @@
             }
         }
 
-        // Option 2: Simulate Ride Playback from CSV
+        function onPlaybackSpeedChange() {
+            const speedMode = document.getElementById('playbackSpeed').value;
+            document.getElementById('sessionMode').innerText = speedMode === 'realtime' ? 'Realtime Sim' : `CSV Replay (${speedMode}x)`;
+            if (playbackTimer) {
+                clearTimeout(playbackTimer);
+                playbackTimer = null;
+                scheduleNextPlaybackStep();
+            }
+        }
+
+        function scheduleNextPlaybackStep() {
+            if (playbackIdx >= csvRows.length) {
+                stopCsvPlayback();
+                return;
+            }
+
+            applyTelemetryFrame(csvRows[playbackIdx], playbackIdx);
+            document.getElementById('timelineScrubber').value = playbackIdx;
+            document.getElementById('frameProgress').innerText = `${playbackIdx + 1} / ${csvRows.length}`;
+
+            const speedMode = document.getElementById('playbackSpeed').value;
+            let delayMs = 100;
+
+            if (speedMode === 'realtime') {
+                if (playbackIdx + 1 < csvRows.length) {
+                    const diff = csvRows[playbackIdx + 1].timeMs - csvRows[playbackIdx].timeMs;
+                    delayMs = (diff > 0 && diff <= 2000) ? diff : 100;
+                }
+            } else {
+                const mult = parseInt(speedMode, 10) || 1;
+                delayMs = Math.max(20, 100 / mult);
+            }
+
+            playbackIdx++;
+            playbackTimer = setTimeout(scheduleNextPlaybackStep, delayMs);
+        }
+
+        function stopCsvPlayback() {
+            const btn = document.getElementById('btnSim');
+            if (playbackTimer) {
+                clearTimeout(playbackTimer);
+                playbackTimer = null;
+            }
+            btn.innerText = '▶ Simulate Ride';
+            btn.classList.remove('running');
+        }
+
+        // Simulate Ride Playback from CSV (Supports Realtime, 1x, 2x, 4x)
         function toggleCsvPlayback() {
             const btn = document.getElementById('btnSim');
             if (playbackTimer) {
-                clearInterval(playbackTimer);
-                playbackTimer = null;
-                btn.innerText = '▶ Simulate Ride';
-                btn.classList.remove('running');
+                stopCsvPlayback();
                 return;
             }
             if (csvRows.length === 0) {
@@ -615,20 +648,10 @@
             if (playbackIdx >= csvRows.length - 1) {
                 resetPlaybackState();
             }
+            onPlaybackSpeedChange();
             btn.innerText = '⏹ Stop Simulation';
             btn.classList.add('running');
-
-            const mult = parseInt(document.getElementById('playbackSpeed').value) || 1;
-            playbackTimer = setInterval(() => {
-                if (playbackIdx >= csvRows.length) {
-                    toggleCsvPlayback();
-                    return;
-                }
-                applyTelemetryFrame(csvRows[playbackIdx], playbackIdx);
-                document.getElementById('timelineScrubber').value = playbackIdx;
-                document.getElementById('frameProgress').innerText = `${playbackIdx + 1} / ${csvRows.length}`;
-                playbackIdx++;
-            }, Math.max(25, 100 / mult));
+            scheduleNextPlaybackStep();
         }
 
         function scrubTimeline(val) {
@@ -643,6 +666,7 @@
         }
 
         function resetPlaybackState() {
+            stopCsvPlayback();
             playbackIdx = 0;
             gpsHistory = [];
             maxLeftLean = 0;
@@ -669,7 +693,6 @@
             mapPins = {};
         }
 
-        // Reset only the recorded session maximum Gyro Level.
         function resetMaxGyroLevel() {
             maxGyroLean = 0;
             document.getElementById('sessionMaxGyroLevel').innerText = '0° UPRIGHT';
@@ -700,7 +723,11 @@
                 document.getElementById('sessionMaxGyroLevel').innerText = maxGyroLevel;
             }
 
-            const sec = frameIndex * 0.1;
+            // Kira masa sebenar berdasarkan time_ms CSV jika ada
+            const elapsedMs = (csvRows.length > 0 && Number.isFinite(row.timeMs) && Number.isFinite(csvRows[0].timeMs))
+                ? Math.max(0, row.timeMs - csvRows[0].timeMs)
+                : (frameIndex * 100);
+            const sec = elapsedMs / 1000;
             const m = Math.floor(sec / 60);
             const s = (sec % 60).toFixed(1).padStart(4, '0');
             document.getElementById('timerText').innerText = `${String(m).padStart(2, '0')}:${s}`;
@@ -780,7 +807,7 @@
         function initMap() {
             if (leafletMap) return;
             leafletMap = L.map('mapView').setView([3.157900, 101.711600], 17);
-            streetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+            streetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                 attribution: '&copy; Esri', maxZoom: 19
             });
             satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
@@ -852,10 +879,8 @@
             mapTrackLine.setLatLngs(coords);
             const lastCoord = coords[coords.length - 1];
             leafletMap.panTo(lastCoord);
-
             if (mapRiderMarker) leafletMap.removeLayer(mapRiderMarker);
             mapRiderMarker = L.circleMarker(lastCoord, { radius: 7, color: '#ffffff', fillColor: '#00d2ff', fillOpacity: 1 }).addTo(leafletMap);
-
             const pin = (k, rec, txt, col, dir) => {
                 if (rec.idx === -1) return;
                 if (mapPins[k]) leafletMap.removeLayer(mapPins[k]);
@@ -879,6 +904,7 @@
                 document.getElementById('frameProgress').innerText = `0 / ${csvRows.length}`;
             }
         };
+
         window.addEventListener('resize', () => { if (activeMode === 'passive') renderPassiveCanvas(); });
     </script>
 </body>
